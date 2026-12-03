@@ -190,10 +190,10 @@ test('storage manager cleans video and history without deleting current draft, t
  await page.locator('#storage-clear-video').click();await expect(page.locator('#storage-video')).toHaveText('0 KB');await expect(page.locator('#name')).toHaveValue('Keep current');
  page.once('dialog',d=>d.accept());await page.locator('#storage-clear-history').click();await expect(page.locator('#restoreprevious')).toBeDisabled();await expect(page.locator('#storage-history')).toHaveText('0 KB');await expect(page.locator('#name')).toHaveValue('Keep current');
  page.once('dialog',d=>d.dismiss());await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('Keep current');
- const accept=d=>d.accept();page.on('dialog',accept);await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('');await expect(page.locator('.award')).toHaveCount(0);page.off('dialog',accept);
- await page.reload();await expect(page.locator('#name')).toHaveValue('');await expect(page.locator('.award')).toHaveCount(0);await expect(page.locator('#restoreprevious')).toBeDisabled();
+ const accept=d=>d.accept();page.on('dialog',accept);await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('我的年度最佳');await expect(page.locator('.award')).toHaveCount(0);page.off('dialog',accept);
+ await page.reload();await expect(page.locator('#name')).toHaveValue('我的年度最佳');await expect(page.locator('.award')).toHaveCount(0);await expect(page.locator('#restoreprevious')).toBeDisabled();
 });
 test('full reset in another tab blocks stale draft overwrite',async({page,context})=>{
  await ready(page);await page.locator('#name').fill('Private');await saved(page);const other=await context.newPage();await ready(other);await expect(other.locator('#name')).toHaveValue('Private');
- await page.locator('#storage-panel summary').click();const accept=d=>d.accept();page.on('dialog',accept);await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('');page.off('dialog',accept);await expect(other.locator('#saved')).toContainText('存在冲突');await other.locator('#name').fill('Stale');await other.close();await page.reload();await expect(page.locator('#name')).toHaveValue('');
+ await page.locator('#storage-panel summary').click();const accept=d=>d.accept();page.on('dialog',accept);await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('我的年度最佳');page.off('dialog',accept);await expect(other.locator('#saved')).toContainText('存在冲突');await other.locator('#name').fill('Stale');await other.close();await page.reload();await expect(page.locator('#name')).toHaveValue('我的年度最佳');
 });
