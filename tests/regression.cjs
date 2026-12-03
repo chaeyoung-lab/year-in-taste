@@ -111,3 +111,17 @@ test('IGDB OAuth, cache, alias fallback, normalization, safe images and errors',
  let d=await(await call('未知游戏名称')).json();assert.deepEqual(d.items,[]);assert.equal(calls.filter(x=>x.b?.includes('search "Baldur\'s Gate')).length,2);
  }finally{global.fetch=orig}
  });
+
+ test('MusicBrainz search and detail, artist and album types, safe cover redirect',async()=>{
+ const src=fs.readFileSync('functions/api/musicbrainz.js','utf8');const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+ const id='12345678-1234-1234-1234-123456789abc',call=q=>onRequestGet({request:new Request('https://example.test/api/musicbrainz?'+q)}),orig=global.fetch,calls=[];
+ const album={id,title:'Diamond Life','first-release-date':'1984-01-01','artist-credit':[{name:'Sade'}]},song={id,title:'Self Control','first-release-date':'1984','artist-credit':[{name:'Laura Branigan'}],releases:[{id,'release-group':{id}}]},artist={id,name:'Sade',type:'Group','life-span':{begin:'1982'}};
+ global.fetch=async(url,o)=>{let u=new URL(url);calls.push([u,o]);if(u.hostname==='coverartarchive.org')return new Response(null,{status:307,headers:{location:'https://archive.org/download/test/a.jpg'}});if(u.hostname==='archive.org')return new Response(new Uint8Array([1,2,3]),{headers:{'content-type':'image/jpeg'}});const entity=u.pathname.split('/')[3],detail=u.pathname.endsWith(id),x=entity==='artist'?artist:entity==='recording'?song:album;return Response.json(detail?x:{[entity+'s']:[x]})};
+ try{assert.equal((await call('op=search&kind=bad&q=x')).status,400);assert.equal((await call('op=detail&id=bad')).status,400);
+ let a=await(await call('op=search&kind=song&q=Self+Control')).json();assert.equal(a.items[0].creator,'Laura Branigan');assert.equal(a.items[0].year,1984);assert.equal(a.items[0].poster,'group:'+id);
+ let b=await(await call('op=detail&kind=album&id='+id)).json();assert.deepEqual(b.posters,['group:'+id]);assert.equal(b.item.title,'Diamond Life');
+ let c=await(await call('op=search&kind=artist&q=Sade')).json();assert.equal(c.items[0].title,'Sade');assert.equal(c.items[0].poster,null);
+ assert.equal((await call('op=image&path=group:'+id)).headers.get('content-type'),'image/jpeg');assert.equal(calls[0][1].headers['User-Agent'].includes('YearInTaste'),true);assert.equal(calls.at(-1)[0].hostname,'archive.org');
+ assert.equal((await call('op=image&path=https://evil.test')).status,400);
+ }finally{global.fetch=orig}
+ });
