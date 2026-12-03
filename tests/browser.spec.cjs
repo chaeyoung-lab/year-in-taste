@@ -239,3 +239,15 @@ test.describe('Japanese TMDB locale',()=>{
   await page.locator('[data-media-category="series"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('テスト シーズン2');await page.locator('#searchsubmit').click();await expect(page.locator('.season-group').first()).toContainText('シーズン情報なし');expect(calls.filter(x=>x.op==='search'||x.op==='seasons').every(x=>x.language==='ja-JP')).toBeTruthy();
  });
 });
+
+test('Search thumbnails try backup covers and show stable placeholders on image failure',async({page})=>{
+ await ready(page);const poster=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=30;c.height=45;c.getContext('2d').fillRect(0,0,30,45);return c.toDataURL('image/png').split(',')[1]});const paths=[];
+ await page.route('**/api/musicbrainz?*',route=>{const p=new URL(route.request().url()).searchParams;if(p.get('op')==='image'){paths.push(p.get('path'));return p.get('path')==='good'?route.fulfill({contentType:'image/png',body:Buffer.from(poster,'base64')}):route.fulfill({status:404,body:'missing'})}const items=[{id:'1',title:'Smooth Operator',creator:'Sade',poster:'missing',posters:['missing','good']},{id:'2',title:'Other',poster:'missing2',posters:['missing2','missing3']},{id:'3',title:'No cover',poster:null}];return route.fulfill({json:{items}})});
+ await page.locator('[data-media-category="music"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Smooth Operator');await page.locator('#searchsubmit').click();
+ const rows=page.locator('.search-result');await expect(rows).toHaveCount(3);await expect(rows.nth(0).locator('.search-thumb')).toHaveClass(/has-image/);await expect(rows.nth(1).locator('.search-thumb img')).toHaveCount(0);await expect(rows.nth(2).locator('.search-thumb img')).toHaveCount(0);await expect(rows.nth(1).locator('.search-thumb-fallback')).toHaveText('♪');expect(paths).toContain('good');expect(paths).toContain('missing3');
+ const sizes=await rows.locator('.search-thumb').evaluateAll(es=>es.map(e=>[e.offsetWidth,e.offsetHeight]));expect(sizes.every(x=>x[0]===sizes[0][0]&&x[1]===sizes[0][1])).toBeTruthy();
+});
+test('Non-music failed result cover uses shared placeholder',async({page})=>{
+ await ready(page);await page.route('**/api/tmdb?*',route=>new URL(route.request().url()).searchParams.get('op')==='image'?route.fulfill({status:404,body:'missing'}):route.fulfill({json:{items:[{id:1,title:'Test Film',poster:'/missing.jpg'}]}}));
+ await page.locator('[data-media-category="movie"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Test Film');await page.locator('#searchsubmit').click();await expect(page.locator('.search-thumb-fallback')).toHaveText('T');await expect(page.locator('.search-thumb img')).toHaveCount(0);
+});
