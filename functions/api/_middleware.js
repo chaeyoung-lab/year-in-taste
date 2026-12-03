@@ -5,11 +5,11 @@ const buckets=new Map();
 function keyFor(request){
  const u=new URL(request.url),provider=u.pathname.split('/').pop();
  if(request.method!=='GET'||!allowed.has(provider)||request.headers.has('Authorization')||request.headers.has('Range'))return null;
- const op=u.searchParams.get('op')||'search';if(!['search','detail'].includes(op))return null;
- const known=new Set(['op','type','kind',op==='search'?'q':'id']);
+ const op=u.searchParams.get('op')||'search';if(!['search','detail',...(provider==='tmdb'?['seasons','season_detail']:[])].includes(op))return null;
+ const known=new Set(['op','type','kind',op==='search'?'q':'id',...(provider==='tmdb'?['language',...(op==='season_detail'?['seasonNumber']:[])]:[])]);
  for(const k of u.searchParams.keys())if(!known.has(k)||u.searchParams.getAll(k).length!==1)return null;
  const value=u.searchParams.get(op==='search'?'q':'id');if(!value||value.length>160)return null;
- u.searchParams.set('op',op);u.searchParams.sort();u.searchParams.set('_cache_schema','056a');
+ u.searchParams.set('op',op);u.searchParams.sort();u.searchParams.set('_cache_schema',provider==='tmdb'?'064a':'056a');
  return new Request(u.toString(),{method:'GET'})
 }
 function throttle(ip,provider,now=Date.now()){
@@ -25,7 +25,7 @@ function marked(res,hit){let headers=new Headers(res.headers);headers.set('X-YIT
 export async function onRequest(context){
  const u=new URL(context.request.url),provider=u.pathname.split('/').pop();
  if(context.request.method!=='GET'||!allowed.has(provider))return context.next();
- const op=u.searchParams.get('op')||'search';if(!['search','detail','image'].includes(op))return context.next();
+ const op=u.searchParams.get('op')||'search';if(!['search','detail','image',...(provider==='tmdb'?['seasons','season_detail']:[])].includes(op))return context.next();
  const key=keyFor(context.request),cache=globalThis.caches?.default;
  if(key&&cache){try{const hit=await cache.match(key);if(hit&&eligible(hit))return marked(hit,'HIT')}catch(e){/* degrade to upstream */}}
  // Unknown cache parameters still count toward the miss budget. No persistent IP logging.
