@@ -67,3 +67,25 @@ test('slideshow manual navigation and automatic playback',async({page})=>{
  await expect(page.locator('#motionstatus')).toContainText('1 / 3');await page.locator('#motionnext').click();await expect(page.locator('#motionstatus')).toContainText('2 / 3');
  await page.locator('#motionseconds').selectOption('2');await page.locator('#motionplay').click();await expect(page.locator('#motionstatus')).toContainText('3 / 3',{timeout:10000});await page.locator('#motionclose').click();await expect(page.locator('#motion-dialog')).not.toBeVisible();
 });
+
+test('Top N editing, ordering, shrink confirmation, reload and PNG',async({page})=>{
+ await ready(page);await page.locator('#addrank').click();
+ const a=page.locator('.award').last();
+ await expect(a.getByLabel('榜单类型')).toHaveValue('5');
+ await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Winner');
+ await a.getByPlaceholder('第 2 名作品 / 人物',{exact:true}).fill('Second');
+ await a.getByPlaceholder('第 3 名作品 / 人物',{exact:true}).fill('Third');
+ await a.getByRole('button',{name:'第 3 名上移',exact:true}).click();
+ await expect(a.getByPlaceholder('第 2 名作品 / 人物',{exact:true})).toHaveValue('Third');
+ await a.getByLabel('榜单类型').selectOption('10');
+ await expect(a.locator('.rank-entry')).toHaveCount(9);
+ await a.getByPlaceholder('第 10 名作品 / 人物',{exact:true}).fill('Tenth');await saved(page);
+ page.once('dialog',d=>d.dismiss());await a.getByLabel('榜单类型').selectOption('3');
+ await expect(a.getByLabel('榜单类型')).toHaveValue('10');
+ await page.reload();await expect(a.getByLabel('榜单类型')).toHaveValue('10');
+ await expect(a.getByPlaceholder('第 10 名作品 / 人物',{exact:true})).toHaveValue('Tenth');
+ await a.getByRole('button',{name:'预览',exact:true}).click();await exportTab(page);
+ await page.locator('#export-panel details').evaluate(e=>e.open=true);
+ const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(png.readUInt32BE(16)).toBe(1080);
+ await edit(page);const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0].ranking).toHaveLength(9);expect(json.awards[0].ranking[0].title).toBe('Third');
+});
