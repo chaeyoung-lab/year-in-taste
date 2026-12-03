@@ -185,7 +185,7 @@ test('rank search selects cover for non-first place in all five media categories
 
 test('storage manager cleans video and history without deleting current draft, then full reset',async({page})=>{
  await ready(page);await page.locator('#name').fill('Old');await saved(page);await page.locator('#name').fill('Keep current');await addAward(page,'Keep award');await saved(page);
- await page.evaluate(()=>new Promise((resolve,reject)=>{let r=indexedDB.open('year-in-taste-mobile',1);r.onsuccess=()=>{let db=r.result,tx=db.transaction('drafts','readwrite');tx.objectStore('drafts').put({blob:new Blob([new Uint8Array(2048)]),createdAt:Date.now()},'v2-last-video');tx.oncomplete=()=>{db.close();resolve()};tx.onerror=reject};r.onerror=reject}));
+ await page.evaluate(()=>new Promise((resolve,reject)=>{let r=indexedDB.open('year-in-taste-mobile',1);r.onsuccess=()=>{let db=r.result,tx=db.transaction('drafts','readwrite');tx.objectStore('drafts').put({blob:{size:2048},createdAt:Date.now()},'v2-last-video');tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error)}));
  await page.locator('#storage-panel summary').click();await expect(page.locator('#storage-video')).toHaveText('2 KB');
  await page.locator('#storage-clear-video').click();await expect(page.locator('#storage-video')).toHaveText('0 KB');await expect(page.locator('#name')).toHaveValue('Keep current');
  page.once('dialog',d=>d.accept());await page.locator('#storage-clear-history').click();await expect(page.locator('#restoreprevious')).toBeDisabled();await expect(page.locator('#storage-history')).toHaveText('0 KB');await expect(page.locator('#name')).toHaveValue('Keep current');
