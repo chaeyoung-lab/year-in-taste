@@ -80,9 +80,9 @@ test('TMDB server: no key, validation, normalized search, detail, poster and ups
  assert.equal((await call('op=detail&type=movie&id=../../')).status,400);
  assert.equal((await call('op=image&path=https://bad.test')).status,400);
  assert.equal(requests.length,0);
- let result=await (await call('op=search&type=movie&q=Test')).json();assert.equal(result.items.length,1);assert.equal(result.items[0].title,'Movie');assert.equal(requests[0].u.hostname,'api.themoviedb.org');assert.equal(requests[0].options.headers.Authorization,'Bearer test-only-token');assert(!JSON.stringify(result).includes('test-only-token'));
+ let result=await (await call('op=search&type=movie&q=Test')).json();assert.equal(result.items.length,1);assert.equal(result.items[0].title,'Movie');assert.equal(requests[0].u.hostname,'api.themoviedb.org');assert.equal(requests[0].options.headers.Authorization,'Bearer test-only-token');assert.equal(requests[0].options.redirect,'manual');assert(!JSON.stringify(result).includes('test-only-token'));
  let detail=await (await call('op=detail&type=movie&id=2')).json();assert.equal(detail.item.creator,'Director');assert.deepEqual(detail.posters,['/good.jpg','/alt.png']);
  let image=await call('op=image&path=%2Fgood.jpg&size=full');assert.equal(image.headers.get('content-type'),'image/jpeg');assert.equal(requests.at(-1).u.hostname,'image.tmdb.org');assert.equal(requests.at(-1).options.headers,undefined);
- fail=429;assert.equal((await call('op=search&type=series&q=Test')).status,429);fail=401;assert.equal((await (await call('op=search&type=movie&q=Test')).json()).error,'authentication_failed');
+ fail=302;let red=await (await call('op=search&type=movie&q=Test')).json();assert.equal(red.error,'upstream_redirect');assert.equal(red.upstreamStatus,302);fail=429;assert.equal((await call('op=search&type=series&q=Test')).status,429);fail=401;assert.equal((await (await call('op=search&type=movie&q=Test')).json()).error,'authentication_failed');
  }finally{global.fetch=orig}
 });
