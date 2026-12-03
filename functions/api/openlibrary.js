@@ -1,0 +1,53 @@
+// Read-only Open Library adapter. No API key required.
+const ROOT='https://openlibrary.org',COV='https://covers.openlibrary.org';
+const UA='YearInTaste/0.5.5 (https://github.com/chaeyoung-lab/year-in-taste)';
+const workId=x=>/^OL[1-9]\d{0,11}W$/.test(x||''),authorId=x=>/^OL[1-9]\d{0,11}A$/.test(x||'');
+const idOf=x=>String(x||'').split('/').pop();
+const str=(x,n=160)=>typeof x==='string'?x.slice(0,n):'';
+const yr=x=>{let y=Number(x);return Number.isInteger(y)&&y>=1000&&y<=2200?y:null};
+const cover=x=>Number.isSafeInteger(x)&&x>0?'book:'+x:null;
+const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':status===200?'public, max-age=300':'no-store','x-content-type-options':'nosniff'}});
+let queue=Promise.resolve(),last=0,pending=0;const cache=new Map();
+async function safe(url,options={}){const c=new AbortController(),timer=setTimeout(()=>c.abort(),10000);try{return await fetch(url,{...options,redirect:'manual',signal:c.signal})}catch(e){if(c.signal.aborted)throw {code:'upstream_timeout'};throw e}finally{clearTimeout(timer)}}
+async function ol(path,params={}){
+ const url=ROOT+path+'?'+new URLSearchParams(params),hit=cache.get(url);if(hit&&hit.until>Date.now())return hit.data;
+ if(pending>=8)throw {status:429};pending++;
+ const task=queue.then(async()=>{const again=cache.get(url);if(again&&again.until>Date.now())return again.data;const wait=Math.max(0,last+1100-Date.now());if(wait)await new Promise(r=>setTimeout(r,wait));last=Date.now();
+ const res=await safe(url,{headers:{'User-Agent':UA,Accept:'application/json'}});if(!res.ok)throw {status:res.status,code:res.status>=300&&res.status<400?'upstream_redirect':undefined};
+ const data=await res.json();if(cache.size>=128)cache.delete(cache.keys().next().value);cache.set(url,{data,until:Date.now()+300000});return data});
+ queue=task.catch(()=>{});try{return await task}finally{pending--}
+}
+function book(x){let id=idOf(x.key);return {id,title:str(x.title),originalTitle:str(x.title),creator:(x.author_name||[]).slice(0,4).map(a=>str(a,80)).join(' / ').slice(0,160),year:yr(x.first_publish_year),poster:cover(x.cover_i),kind:'book'}}
+function author(x){let id=idOf(x.key);return {id,title:str(x.name),originalTitle:str(x.name),creator:'',year:null,poster:authorId(id)?'author:'+id:null,kind:'author',description:str(x.top_work||x.birth_date||'')}}
+function allowed(u){return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&(u.hostname==='covers.openlibrary.org'||u.hostname==='archive.org'||u.hostname.endsWith('.archive.org'))}
+async function image(path,size){
+ let m=/^(book|author):(.+)$/.exec(path||'');if(!m||!(m[1]==='book'?/^[1-9]\d{0,11}$/.test(m[2]):authorId(m[2])))return json({error:'invalid_image'},400);
+ let url=new URL(COV+(m[1]==='book'?'/b/id/':'/a/olid/')+m[2]+'-'+(size==='thumb'?'M':'L')+'.jpg?default=false');
+ for(let i=0;i<4;i++){const res=await safe(url.toString());if(res.status>=300&&res.status<400){let loc=res.headers.get('location');if(!loc)break;url=new URL(loc,url);if(!allowed(url))break;continue}
+ if(!res.ok)return json({error:'image_unavailable'},res.status===404?404:502);
+ const mime=(res.headers.get('content-type')||'').split(';')[0];if(!['image/jpeg','image/png','image/webp'].includes(mime)||!res.body)break;
+ const limit=5000000;if(Number(res.headers.get('content-length'))>limit)return json({error:'image_too_large'},413);
+ const reader=res.body.getReader(),parts=[];let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();return json({error:'image_too_large'},413)}parts.push(value)}
+ return new Response(new Blob(parts),{headers:{'content-type':mime,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}})}
+ return json({error:'image_unavailable'},502)
+}
+export async function onRequestGet({request}){
+ const u=new URL(request.url),op=u.searchParams.get('op')||'search',kind=u.searchParams.get('kind')||'book';
+ if(!['book','author'].includes(kind))return json({error:'invalid_kind'},400);
+ try{
+ if(op==='image')return await image(u.searchParams.get('path'),u.searchParams.get('size'));
+ if(op==='search'){let raw=(u.searchParams.get('q')||'').trim();if(!raw||raw.length>120)return json({error:'invalid_query'},400);
+ const isbn=raw.replace(/[\s-]/g,''),isISBN=/^(?:\d{9}[\dXx]|\d{13})$/.test(isbn);
+ const q=raw.replace(/[+\-!(){}\[\]^"~*?:\\\/&|]/g,' ').replace(/\s+/g,' ').trim();if(!q)return json({error:'invalid_query'},400);
+ const data=kind==='author'?await ol('/search/authors.json',{q,limit:'15'}):await ol('/search.json',{q:isISBN?'isbn:'+isbn:q,fields:'key,title,author_name,first_publish_year,cover_i',limit:'15'});
+ return json({items:(data.docs||[]).map(kind==='author'?author:book).filter(x=>kind==='author'?authorId(x.id):workId(x.id)).slice(0,15)})}
+ if(op==='detail'){const id=u.searchParams.get('id');if(!(kind==='author'?authorId(id):workId(id)))return json({error:'invalid_id'},400);
+ if(kind==='author'){const data=await ol('/authors/'+id+'.json');const item=author({...data,key:id});return json({item,posters:item.poster?[item.poster]:[]})}
+ const data=await ol('/works/'+id+'.json');const authors=[];
+ for(const entry of (data.authors||[]).slice(0,3)){const aid=idOf(entry.author?.key||entry.key);if(!authorId(aid))continue;try{const a=await ol('/authors/'+aid+'.json');if(a.name)authors.push(str(a.name,80))}catch(e){/* Search result can retain author metadata. */}}
+ const posters=[...new Set((data.covers||[]).map(cover).filter(Boolean))].slice(0,12);
+ const item=book({key:id,title:data.title,author_name:authors,cover_i:(data.covers||[]).find(x=>cover(x)),first_publish_year:yr(data.first_publish_year)||yr(String(data.first_publish_date||'').match(/\b\d{4}\b/)?.[0])});
+ return json({item,posters})}
+ return json({error:'invalid_operation'},400)
+ }catch(e){const code=e?.status===429||e?.status===503?'rate_limited':e?.status===404?'not_found':e?.code||'upstream_unavailable';return json({error:code},code==='rate_limited'?429:code==='not_found'?404:502)}
+}

@@ -125,3 +125,11 @@ test('IGDB OAuth, cache, alias fallback, normalization, safe images and errors',
  assert.equal((await call('op=image&path=https://evil.test')).status,400);
  }finally{global.fetch=orig}
  });
+
+ test('Open Library title, ISBN and author lookup, detail covers and safe image validation',async()=>{
+ const src=fs.readFileSync('functions/api/openlibrary.js','utf8');const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+ const call=q=>onRequestGet({request:new Request('https://example.test/api/openlibrary?'+q)}),orig=global.fetch,calls=[];
+ global.fetch=async(url,o)=>{let u=new URL(url);calls.push(u);if(u.hostname==='covers.openlibrary.org')return new Response(new Uint8Array([1,2,3]),{headers:{'content-type':'image/jpeg'}});if(u.pathname==='/search/authors.json')return Response.json({docs:[{key:'OL1A',name:'Tolkien'}]});if(u.pathname==='/authors/OL1A.json')return Response.json({name:'Tolkien'});if(u.pathname==='/works/OL1W.json')return Response.json({title:'The Hobbit',authors:[{author:{key:'/authors/OL1A'}}],covers:[123,456,-1]});return Response.json({docs:[{key:'/works/OL1W',title:'The Hobbit',author_name:['Tolkien'],first_publish_year:1937,cover_i:123}]})};
+ try{assert.equal((await call('op=detail&id=../')).status,400);assert.equal((await call('op=image&path=https://evil.test')).status,400);let a=await(await call('op=search&q=978-0-261-10334-4')).json();assert.equal(a.items[0].year,1937);assert.equal(calls[0].searchParams.get('q'),'isbn:9780261103344');const count=calls.length;let repeated=await(await call('op=search&q=978-0-261-10334-4')).json();assert.deepEqual(repeated,a);assert.equal(calls.length,count);assert.equal((await call('op=search&kind=unknown&q=x')).status,400);let b=await(await call('op=detail&id=OL1W')).json();assert.deepEqual(b.posters,['book:123','book:456']);assert.equal(b.item.creator,'Tolkien');let c=await(await call('op=search&kind=author&q=Tolkien')).json();assert.equal(c.items[0].id,'OL1A');assert.equal((await call('op=image&path=book:123')).headers.get('content-type'),'image/jpeg');assert.equal(calls.at(-1).searchParams.get('default'),'false');
+ }finally{global.fetch=orig}
+ });
