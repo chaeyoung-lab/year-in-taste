@@ -1,4 +1,4 @@
-# Year in Taste · v0.4.1 Public Beta
+# Year in Taste · v0.4.2 Public Beta
 
 个人年度最佳编辑器。无需登录、无需后端。支持自定义奖项、图片上传、主题、自适应封面排版、高清 PNG、批量系统分享、拼图/长图、自动幻灯片、无声竖屏视频（Beta）、ZIP 和 JSON 备份。
 
@@ -24,3 +24,10 @@
 - 通过数据库事务版本检查、Storage 事件和 BroadcastChannel 检测多标签冲突，暂停覆盖性保存，并提供备份/重新载入入口。仅 LocalStorage 降级模式的并发操作不能保证严格原子性。
 - 视频失败或取消可直接重试，已完成且不超过 40 MiB 的视频尝试保存在 IndexedDB；重新打开视频页面可恢复上一次视频。录制中断不支持断点续录。
 - 浏览器清理存储、设备更换、跨域访问仍需 JSON 备份。真实 iOS Safari 强制退出、多标签竞争与视频存储仍需实机测试。
+
+## v0.4.2 QA / 回归测试
+- BUG-001：草稿超过同步日志限制或写入日志失败时，移除旧日志，避免错误恢复。超大草稿仍可能在强制关闭时丢失未提交修改。
+- BUG-002：LocalStorage 备用存储将当前及上一版本作为一个 JSON 记录原子写入，兼容此前独立历史键。空间不足会保留已成功写入的旧记录；仅本地存储模式仍不具备跨标签事务保证。
+- Node 回归测试：`node --test tests/regression.cjs`（28 个用例）。
+- 浏览器测试：`npm install --no-save --package-lock=false @playwright/test@1.56.1`，`npx playwright install chromium webkit`，`npx playwright test`。8 个场景 × 3 个项目：桌面 Chromium、Pixel 7 模拟 Chromium、iPhone 13 模拟 WebKit。
+- GitHub Actions：PR 和 main 提交触发 Regression QA；浏览器报告保留 7 天。合并前检查两个 job 是否通过；未配置强制分支保护规则。WebKit 模拟不等同真实 iOS Safari，系统相册分享、视频编码和手机异常关机仍需实机验证。
