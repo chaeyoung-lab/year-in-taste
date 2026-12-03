@@ -44,7 +44,7 @@ test('image upload, manual layout and valid PNG export',async({page})=>{
  await page.locator('.award input[type=file]').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
  await expect(page.locator('.award .coverthumb')).toHaveAttribute('src',/^data:image\/jpeg/);
  await page.locator('.award').getByLabel('海报排版').selectOption('portrait');await saved(page);
- await exportTab(page);await page.locator('#export-panel details').evaluate(e=>e.open=true);
+ await exportTab(page);await page.locator('#export-panel .export details').evaluate(e=>e.open=true);
  const b=await download(page,'#png');expect(b.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(b.readUInt32BE(16)).toBe(1080);expect(b.readUInt32BE(20)).toBe(1350);
  expect(errors).toEqual([]);
 });
@@ -60,7 +60,7 @@ test('group gallery, collage and ZIP',async({page})=>{
  await page.locator('#galleryopen').click();await page.locator('#galleryprepare').click();await expect(page.locator('#galleryimages img')).toHaveCount(3);await expect(page.locator('#gallerystatus')).toContainText('已生成 3 张');await page.locator('#galleryclose').click();
  await page.locator('#collageopen').click();await page.locator('#galleryprepare').click();await expect(page.locator('#collageimage')).toBeVisible();
  const png=await download(page,'#collagedownload');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');await page.locator('#galleryclose').click();
- await page.locator('#export-panel details').evaluate(e=>e.open=true);const zip=await download(page,'#zip');expect(zip.readUInt32LE(0)).toBe(0x04034b50);expect(zip.readUInt32LE(zip.length-22)).toBe(0x06054b50);expect(zip.readUInt16LE(zip.length-12)).toBe(3);
+ await page.locator('#export-panel .export details').evaluate(e=>e.open=true);const zip=await download(page,'#zip');expect(zip.readUInt32LE(0)).toBe(0x04034b50);expect(zip.readUInt32LE(zip.length-22)).toBe(0x06054b50);expect(zip.readUInt16LE(zip.length-12)).toBe(3);
 });
 test('slideshow manual navigation and automatic playback',async({page})=>{
  await ready(page);await addAward(page,'Motion QA');await exportTab(page);await page.locator('#motionopen').click();
@@ -85,7 +85,7 @@ test('Top N editing, ordering, shrink confirmation, reload and PNG',async({page}
  await page.reload();await expect(a.getByLabel('榜单类型')).toHaveValue('10');
  await expect(a.getByPlaceholder('第 10 名作品 / 人物',{exact:true})).toHaveValue('Tenth');
  await a.getByRole('button',{name:'预览',exact:true}).click();await exportTab(page);
- await page.locator('#export-panel details').evaluate(e=>e.open=true);
+ await page.locator('#export-panel .export details').evaluate(e=>e.open=true);
  const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(png.readUInt32BE(16)).toBe(1080);
  await edit(page);const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0].ranking).toHaveLength(9);expect(json.awards[0].ranking[0].title).toBe('Third');
 });
@@ -117,7 +117,7 @@ test('TMDB search, alternate poster, editable data and persisted PNG',async({pag
  await expect(page.locator('#searchtitle')).toHaveText('测试电影');await page.locator('#searchposters button').nth(2).click();await expect(page.locator('#searchposters button').nth(2)).toHaveAttribute('aria-pressed','true');await page.locator('#searchapply').click();await saved(page);
  const a=page.locator('.award').last();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('测试电影');await expect(a.getByPlaceholder('作者 / 品牌 / 补充信息',{exact:true})).toHaveValue('Director · 2025');await expect(a.locator('.coverthumb')).toHaveAttribute('src',/^data:image\/jpeg/);
  await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('My title');await saved(page);await page.reload();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('My title');const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0].media.sourceId).toBe('42');
- await a.getByRole('button',{name:'预览',exact:true}).click();await exportTab(page);await page.locator('#export-panel details').evaluate(e=>e.open=true);const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+ await a.getByRole('button',{name:'预览',exact:true}).click();await exportTab(page);await page.locator('#export-panel .export details').evaluate(e=>e.open=true);const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
 });
 test('TMDB unconfigured or offline: manual entry stays available',async({page})=>{
  await ready(page);await page.route('**/api/tmdb?*',route=>route.fulfill({status:503,json:{error:'not_configured'}}));
