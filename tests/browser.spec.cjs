@@ -97,19 +97,16 @@ test('five default categories, manual entry and custom labels',async({page})=>{
  await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Custom season');await a.getByPlaceholder('奖项名称',{exact:true}).fill('我的自由奖项');await saved(page);
  await page.reload();await expect(a.getByLabel('作品分类')).toHaveValue('series');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('我的自由奖项');
 });
-test('batch paste previews limits, appends, and persists ranking',async({page})=>{
- await ready(page);await addAward(page,'Existing');await page.locator('[data-media-category="game"]').click();await page.locator('#media-batch').click();
- await expect(page.locator('#batchcategory')).toHaveValue('game');await page.locator('#batchtext').fill(Array.from({length:11},(_,i)=>'Game '+i).join('\n'));await expect(page.locator('#batchapply')).toBeDisabled();
- await page.locator('#batchtext').fill('1. First | Studio A\n2、Second\n3. Third\n4. Fourth');
- await expect(page.locator('#batchpreview div')).toHaveCount(4);await expect(page.locator('#batchstatus')).toContainText('新增 1 个奖项');await page.locator('#batchapply').click();await saved(page);
- await expect(page.locator('.award')).toHaveCount(2);const a=page.locator('.award').last();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('First');await expect(a.getByLabel('榜单类型')).toHaveValue('4');await expect(a.getByPlaceholder('第 4 名作品 / 人物',{exact:true})).toHaveValue('Fourth');
- const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0].title).toBe('Existing');expect(json.awards[1].category).toBe('game');expect(json.awards[1].ranking).toHaveLength(3);
- await page.reload();await expect(page.locator('.award')).toHaveCount(2);
+test('search-first layout without batch controls and manual-only categories',async({page})=>{
+ await ready(page);await expect(page.locator('#batchopen,#media-batch,#batch-dialog')).toHaveCount(0);
+ await page.locator('[data-media-category="movie"]').click();await expect(page.locator('#media-search')).toBeVisible();await expect(page.locator('#media-manual')).toBeVisible();
+ const search=await page.locator('#media-search').boundingBox(),manual=await page.locator('#media-manual').boundingBox();expect(search.width).toBeGreaterThan(180);expect(manual.y).toBeGreaterThanOrEqual(search.y+search.height);
+ await page.locator('[data-media-category="book"]').click();await expect(page.locator('#media-search')).toBeHidden();await expect(page.locator('#media-manual')).toHaveClass(/manual-only/);await page.locator('#media-manual').click();await expect(page.locator('.award').last().getByLabel('作品分类')).toHaveValue('book');
 });
-test('batch individual items and cancellation',async({page})=>{
- await ready(page);await page.locator('#batchopen').click();await page.locator('#batchcategory').selectOption('book');await page.locator('#batchmode').selectOption('individual');await page.locator('#batchtext').fill('A | Author A\nB | Author B');await page.locator('#batchclose').click();await expect(page.locator('.award')).toHaveCount(0);
- await page.locator('#batchopen').click();await page.locator('#batchcategory').selectOption('book');await page.locator('#batchmode').selectOption('individual');await page.locator('#batchtext').fill('A | Author A\nB | Author B');await page.locator('#batchapply').click();await saved(page);await expect(page.locator('.award')).toHaveCount(2);
- const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards.map(a=>[a.category,a.title,a.by])).toEqual([['book','A','Author A'],['book','B','Author B']]);
+test('automatic search debounces input and closing cancels pending searches',async({page})=>{
+ await ready(page);let queries=[];await page.route('**/api/tmdb?*',async route=>{queries.push(new URL(route.request().url()).searchParams.get('q'));return route.fulfill({json:{items:[{id:1,title:'Result',originalTitle:'Result',poster:null}]}})});
+ await page.locator('[data-media-category="movie"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('A');await page.locator('#searchquery').fill('AB');await page.locator('.search-result').first().waitFor();expect(queries).toEqual(['AB']);
+ await page.locator('#searchquery').fill('ABC');await page.locator('#searchclose').click();await page.waitForTimeout(650);expect(queries).toEqual(['AB']);await expect(page.locator('.award')).toHaveCount(0);
 });
 
 test('TMDB search, alternate poster, editable data and persisted PNG',async({page})=>{
@@ -126,4 +123,11 @@ test('TMDB unconfigured or offline: manual entry stays available',async({page})=
  await ready(page);await page.route('**/api/tmdb?*',route=>route.fulfill({status:503,json:{error:'not_configured'}}));
  await page.locator('[data-media-category="series"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Series');await page.locator('#searchsubmit').click();await expect(page.locator('#searchstatus')).toContainText('服务尚未配置');
  await page.locator('#searchmanual').click();const a=page.locator('.award').last();await expect(a.getByLabel('作品分类')).toHaveValue('series');await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Offline Series');await saved(page);
+});
+
+test('IGDB game search and editable offline fallback',async({page})=>{
+ await ready(page);const item={id:42,title:'Test Game',originalTitle:'Test Game',creator:'Studio',year:2025,poster:null,aliases:['测试游戏']};
+ await page.route('**/api/igdb?*',route=>{let op=new URL(route.request().url()).searchParams.get('op');return route.fulfill({json:op==='detail'?{item,posters:[]}:{items:[item]}})});
+ await page.locator('[data-media-category="game"]').click();await page.locator('#media-search').click();await expect(page.locator('#searchsubmit')).toHaveText('搜索');await page.locator('#searchquery').fill('测试游戏');await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await expect(page.locator('#searchtitle')).toHaveText('Test Game');await page.locator('#searchapply').click();await saved(page);
+ const a=page.locator('.award').last();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Test Game');await expect(a.getByPlaceholder('作者 / 品牌 / 补充信息',{exact:true})).toHaveValue('Studio · 2025');await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('我的游戏');await saved(page);const j=JSON.parse((await download(page,'#backup')).toString());expect(j.awards[0].media.source).toBe('igdb');expect(j.awards[0].title).toBe('我的游戏');
 });
