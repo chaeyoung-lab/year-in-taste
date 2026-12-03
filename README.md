@@ -44,3 +44,10 @@
 - 新增可选 category、media 元数据（source、sourceId、originalTitle、year）；手动作品无须来源。仍使用 schemaVersion 2，旧稿可读；降级编辑前请备份 JSON。
 - 本版不联网匹配作品、不自动获取封面。真实 TMDB/IGDB 等 API 需另行接入与配置，用户可继续手动上传、更换、移除封面。
 - 新增4个 Node 用例与3个 E2E 场景，运行现有 GitHub Actions 全量回归。
+
+## v0.5.2 — TMDB 在线搜索
+- 电影与整部剧集支持中文、英文、日文等名称查询；选中结果后加载详情、电影导演或剧集主创、年份与最多12张候选海报。可选不使用海报、手动上传或替换、手动修改所有标题与补充信息。已有电影或剧集奖项以及排行榜名次也支持查询，仍只有第一名支持独立封面。
+- Cloudflare Pages Functions 路径 `/api/tmdb`；生产环境设置加密 Secret `TMDB_ACCESS_TOKEN`（Read Access Token），需要重新部署才能生效。Preview 环境按需要单独配置。GitHub Pages 纯静态部署不支持搜索，仍可手动编辑。绝不将真实 Token 写入仓库、前端、日志或测试。
+- API 仅允许固定的 TMDB 主机和搜索、详情、海报操作，校验参数、限制结果数量和图片大小、过滤成人结果、处理认证/限流/网络异常。封面转成现有的本机 JPEG 数据格式，避免 Canvas 跨域问题。查询会发送给 TMDB；榜单不上传。
+- 关于/数据来源区域显示 TMDB 署名和免责声明。API 非商业条件与第三方图片版权仍需遵守。建议公开推广前配置 Cloudflare 请求频率限制，当前未实施全站强制限流。
+- CI 使用模拟 API 响应，不消耗真实配额；实际 Cloudflare Secret、TMDB 连通性、Logo 可访问性需部署后验证。季度、人物、批量联网匹配和其他三类 API 后续实现。
