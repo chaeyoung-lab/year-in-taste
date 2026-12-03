@@ -111,3 +111,19 @@ test('batch individual items and cancellation',async({page})=>{
  await page.locator('#batchopen').click();await page.locator('#batchcategory').selectOption('book');await page.locator('#batchmode').selectOption('individual');await page.locator('#batchtext').fill('A | Author A\nB | Author B');await page.locator('#batchapply').click();await saved(page);await expect(page.locator('.award')).toHaveCount(2);
  const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards.map(a=>[a.category,a.title,a.by])).toEqual([['book','A','Author A'],['book','B','Author B']]);
 });
+
+test('TMDB search, alternate poster, editable data and persisted PNG',async({page})=>{
+ await ready(page);
+ const poster=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=30;c.height=45;const x=c.getContext('2d');x.fillStyle='#52795b';x.fillRect(0,0,30,45);return c.toDataURL('image/png').split(',')[1]});
+ await page.route('**/api/tmdb?*',async route=>{const u=new URL(route.request().url()),op=u.searchParams.get('op');if(op==='image')return route.fulfill({contentType:'image/png',body:Buffer.from(poster,'base64')});const item={id:42,title:'测试电影',originalTitle:'Test Film',creator:'Director',year:2025,poster:'/first.jpg'};return route.fulfill({json:op==='detail'?{item,posters:['/first.jpg','/second.jpg']}:{items:[item]}})});
+ await page.locator('[data-media-category="movie"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Test Film');await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();
+ await expect(page.locator('#searchtitle')).toHaveText('测试电影');await page.locator('#searchposters button').nth(2).click();await expect(page.locator('#searchposters button').nth(2)).toHaveAttribute('aria-pressed','true');await page.locator('#searchapply').click();await saved(page);
+ const a=page.locator('.award').last();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('测试电影');await expect(a.getByPlaceholder('作者 / 品牌 / 补充信息',{exact:true})).toHaveValue('Director · 2025');await expect(a.locator('.coverthumb')).toHaveAttribute('src',/^data:image\/jpeg/);
+ await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('My title');await saved(page);await page.reload();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('My title');const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0].media.sourceId).toBe('42');
+ await a.getByRole('button',{name:'预览',exact:true}).click();await exportTab(page);await page.locator('#export-panel details').evaluate(e=>e.open=true);const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+});
+test('TMDB unconfigured or offline: manual entry stays available',async({page})=>{
+ await ready(page);await page.route('**/api/tmdb?*',route=>route.fulfill({status:503,json:{error:'not_configured'}}));
+ await page.locator('[data-media-category="series"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Series');await page.locator('#searchsubmit').click();await expect(page.locator('#searchstatus')).toContainText('服务尚未配置');
+ await page.locator('#searchmanual').click();const a=page.locator('.award').last();await expect(a.getByLabel('作品分类')).toHaveValue('series');await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Offline Series');await saved(page);
+});

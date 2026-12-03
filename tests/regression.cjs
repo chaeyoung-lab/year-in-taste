@@ -62,3 +62,27 @@ test('five defaults plus custom and legacy category inference',()=>{assert.deepE
 test('batch input accepts ordered lines, authors, blanks and CRLF',()=>{assert.deepEqual(media.parseBatch('1. Movie | Director\r\n2、Game\tStudio\r\n\n- Book\n第 4 名：Music'),[{title:'Movie',by:'Director'},{title:'Game',by:'Studio'},{title:'Book',by:''},{title:'Music',by:''}]);assert.deepEqual(media.parseBatch('\n | ignored\n '),[])});
 test('batch ranking preserves arbitrary lengths and order',()=>{const rows=media.parseBatch('A\nB\nC\nD');const a=media.batchAwards(rows,'game','Games','GAMES','ranking')[0];assert.equal(a.category,'game');assert.equal(a.title,'A');assert.deepEqual(a.ranking.map(x=>x.title),['B','C','D']);assert.equal(media.clean({awards:[a]}).awards[0].ranking.length,3);assert.throws(()=>media.batchAwards(Array(11).fill({title:'X',by:''}),'game','Games','GAMES','ranking'))});
 test('batch individual awards and metadata roundtrip',()=>{let items=media.batchAwards(media.parseBatch('A|Writer\nB'),'book','Books','BOOKS','individual');assert.equal(items.length,2);items[0].media={source:'openlibrary',sourceId:'OL1W',originalTitle:'A',year:2020};const restored=media.clean({schemaVersion:2,awards:items}).awards;assert.equal(restored[0].category,'book');assert.equal(restored[0].media.sourceId,'OL1W');assert.equal(restored[0].media.year,2020);assert.equal(restored[1].title,'B');assert.equal(media.cleanMedia({source:'unknown',year:99999}).source,'manual');assert.equal(media.cleanMedia({year:99999}).year,null)});
+
+test('TMDB server: no key, validation, normalized search, detail, poster and upstream errors',async()=>{
+ const src=fs.readFileSync('functions/api/tmdb.js','utf8');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+ const call=(query,env={TMDB_ACCESS_TOKEN:'test-only-token'})=>onRequestGet({request:new Request('https://example.test/api/tmdb?'+query),env});
+ const orig=global.fetch;let requests=[],fail=0;
+ global.fetch=async(url,options)=>{const u=new URL(url);requests.push({u,options});if(fail)return new Response('{}',{status:fail});
+ if(u.hostname==='image.tmdb.org')return new Response(new Uint8Array([1,2,3]),{headers:{'content-type':'image/jpeg'}});
+ if(u.pathname.includes('/search/'))return Response.json({results:[{id:2,title:'Movie',original_title:'Original',release_date:'2024-01-01',poster_path:'/good.jpg'},{id:3,title:'Adult',adult:true}]});
+ return Response.json({id:2,title:'Movie',original_title:'Original',release_date:'2024-01-01',poster_path:'/good.jpg',credits:{crew:[{job:'Director',name:'Director'},{job:'Writer',name:'Writer'}]},images:{posters:[{file_path:'/good.jpg'},{file_path:'/alt.png'},{file_path:'https://bad.test'}]}});
+ };
+ try{
+ assert.equal((await call('op=search&type=movie&q=A',{})).status,503);
+ assert.equal((await call('op=search&type=bad&q=A')).status,400);
+ assert.equal((await call('op=search&type=movie&q=')).status,400);
+ assert.equal((await call('op=detail&type=movie&id=../../')).status,400);
+ assert.equal((await call('op=image&path=https://bad.test')).status,400);
+ assert.equal(requests.length,0);
+ let result=await (await call('op=search&type=movie&q=Test')).json();assert.equal(result.items.length,1);assert.equal(result.items[0].title,'Movie');assert.equal(requests[0].u.hostname,'api.themoviedb.org');assert.equal(requests[0].options.headers.Authorization,'Bearer test-only-token');assert(!JSON.stringify(result).includes('test-only-token'));
+ let detail=await (await call('op=detail&type=movie&id=2')).json();assert.equal(detail.item.creator,'Director');assert.deepEqual(detail.posters,['/good.jpg','/alt.png']);
+ let image=await call('op=image&path=%2Fgood.jpg&size=full');assert.equal(image.headers.get('content-type'),'image/jpeg');assert.equal(requests.at(-1).u.hostname,'image.tmdb.org');assert.equal(requests.at(-1).options.headers,undefined);
+ fail=429;assert.equal((await call('op=search&type=series&q=Test')).status,429);fail=401;assert.equal((await (await call('op=search&type=movie&q=Test')).json()).error,'authentication_failed');
+ }finally{global.fetch=orig}
+});
