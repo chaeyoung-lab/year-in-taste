@@ -101,7 +101,7 @@ test('search-first layout without batch controls and manual-only categories',asy
  await ready(page);await expect(page.locator('#batchopen,#media-batch,#batch-dialog')).toHaveCount(0);
  await page.locator('[data-media-category="movie"]').click();await expect(page.locator('#media-search')).toBeVisible();await expect(page.locator('#media-manual')).toBeVisible();
  const search=await page.locator('#media-search').boundingBox(),manual=await page.locator('#media-manual').boundingBox();expect(search.width).toBeGreaterThan(180);expect(manual.y).toBeGreaterThanOrEqual(search.y+search.height);
- await page.locator('[data-media-category="book"]').click();await expect(page.locator('#media-search')).toBeHidden();await expect(page.locator('#media-manual')).toHaveClass(/manual-only/);await page.locator('#media-manual').click();await expect(page.locator('.award').last().getByLabel('作品分类')).toHaveValue('book');
+ await page.locator('[data-media-category="custom"]').click();await expect(page.locator('#media-search')).toBeHidden();await expect(page.locator('#media-manual')).toHaveClass(/manual-only/);await page.locator('#media-manual').click();await expect(page.locator('.award').last().getByLabel('作品分类')).toHaveValue('custom');
 });
 test('automatic search debounces input and closing cancels pending searches',async({page})=>{
  await ready(page);let queries=[];await page.route('**/api/tmdb?*',async route=>{queries.push(new URL(route.request().url()).searchParams.get('q'));return route.fulfill({json:{items:[{id:1,title:'Result',originalTitle:'Result',poster:null}]}})});
@@ -140,4 +140,13 @@ test('IGDB game search and editable offline fallback',async({page})=>{
  await page.locator('#media-subtype').selectOption(i);await page.locator('#media-search').click();await expect(page.locator('#searchkind')).toHaveValue(kind);await page.locator('#searchquery').fill(name);await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await expect(page.locator('#searchtitle')).toHaveText(name);await page.locator('#searchapply').click();await saved(page);
  }
  const j=JSON.parse((await download(page,'#backup')).toString());expect(j.awards.map(a=>a.media.kind)).toEqual(['song','album','artist']);expect(queries.filter(x=>x[0]==='detail').map(x=>x[1])).toEqual(['song','album','artist']);
+ });
+
+ test('book and author search retain metadata and allow manual edits',async({page})=>{
+ await ready(page);const poster=await page.evaluate(()=>{let c=document.createElement('canvas');c.width=20;c.height=30;c.getContext('2d').fillRect(0,0,20,30);return c.toDataURL('image/png').split(',')[1]});
+ await page.route('**/api/openlibrary?*',route=>{let u=new URL(route.request().url()),op=u.searchParams.get('op'),kind=u.searchParams.get('kind');if(op==='image')return route.fulfill({contentType:'image/png',body:Buffer.from(poster,'base64')});let item=kind==='author'?{id:'OL1A',title:'Tolkien',creator:'',year:null,poster:null}:{id:'OL1W',title:'The Hobbit',creator:op==='detail'?'':'Tolkien',year:op==='detail'?null:1937,poster:'book:123'};return route.fulfill({json:op==='detail'?{item,posters:[]}:{items:[item]}})});
+ await page.locator('[data-media-category="book"]').click();await page.locator('#media-search').click();await expect(page.locator('#searchkind')).toHaveValue('book');await page.locator('#searchquery').fill('9780261103344');await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await expect(page.locator('#searchcreator')).toContainText('1937');await page.locator('#searchapply').click();await saved(page);
+ const a=page.locator('.award').last();await expect(a.getByPlaceholder('作者 / 品牌 / 补充信息',{exact:true})).toHaveValue('Tolkien · 1937');await expect(a.locator('.coverthumb')).toHaveAttribute('src',/^data:image\/jpeg/);
+ await page.locator('#media-subtype').selectOption('2');await page.locator('#media-search').click();await expect(page.locator('#searchkind')).toHaveValue('author');await page.locator('#searchquery').fill('Tolkien');await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await page.locator('#searchapply').click();await saved(page);
+ let j=JSON.parse((await download(page,'#backup')).toString());expect(j.awards.map(a=>a.media.kind)).toEqual(['book','author']);expect(j.awards[0].media.source).toBe('openlibrary');
  });
