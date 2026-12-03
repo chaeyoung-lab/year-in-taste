@@ -86,3 +86,18 @@ test('TMDB server: no key, validation, normalized search, detail, poster and ups
  fail=302;let red=await (await call('op=search&type=movie&q=Test')).json();assert.equal(red.error,'upstream_redirect');assert.equal(red.upstreamStatus,302);fail=429;assert.equal((await call('op=search&type=series&q=Test')).status,429);fail=401;assert.equal((await (await call('op=search&type=movie&q=Test')).json()).error,'authentication_failed');
  }finally{global.fetch=orig}
 });
+
+test('IGDB OAuth, cache, alias fallback, normalization, safe images and errors',async()=>{
+ const src=fs.readFileSync('functions/api/igdb.js','utf8');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+ const env={IGDB_CLIENT_ID:'fake-client',IGDB_CLIENT_SECRET:'fake-secret'},call=(q,e=env)=>onRequestGet({request:new Request('https://example.test/api/igdb?'+q),env:e});
+ const orig=global.fetch;let requests=[],fail=0;const game={id:42,name:'Game',first_release_date:1735689600,cover:{image_id:'co123'},involved_companies:[{developer:true,company:{name:'Studio'}},{developer:false,company:{name:'Publisher'}}],alternative_names:[{name:'游戏'}],artworks:[{image_id:'art456'}]};
+ global.fetch=async(url,o)=>{let u=new URL(url);requests.push({u,o});if(u.hostname==='id.twitch.tv')return Response.json({access_token:'fake-token',expires_in:3600});if(fail)return new Response('{}',{status:fail});if(u.hostname==='images.igdb.com')return new Response(new Uint8Array([1,2,3]),{headers:{'content-type':'image/jpeg'}});if(u.pathname.endsWith('/alternative_names'))return Response.json([{game:42}]);if(o.body.includes('search "游戏"'))return Response.json([]);return Response.json([game])};
+ try{
+ assert.equal((await call('op=search&q=A',{})).status,503);assert.equal((await call('op=search&q=')).status,400);assert.equal((await call('op=detail&id=../../')).status,400);assert.equal((await call('op=image&path=https://bad.test')).status,400);assert.equal(requests.length,0);
+ let result=await(await call('op=search&q='+encodeURIComponent('游戏'))).json();assert.equal(result.items[0].title,'Game');assert.equal(result.items[0].creator,'Studio');assert.equal(result.items[0].year,2025);assert(requests.some(x=>x.u.pathname.endsWith('/alternative_names')));assert.equal(requests.filter(x=>x.u.hostname==='id.twitch.tv').length,1);assert(!JSON.stringify(result).includes('fake-token'));assert.equal(requests[1].o.redirect,'manual');
+ let detail=await(await call('op=detail&id=42')).json();assert.deepEqual(detail.posters,['co123','art456']);assert.equal(requests.filter(x=>x.u.hostname==='id.twitch.tv').length,1);
+ let image=await call('op=image&path=co123&size=full');assert.equal(image.headers.get('content-type'),'image/jpeg');assert.equal(requests.at(-1).u.hostname,'images.igdb.com');assert.equal(requests.at(-1).o.headers,undefined);
+ fail=429;assert.equal((await call('op=search&q=Game')).status,429);fail=401;assert.equal((await(await call('op=detail&id=42')).json()).error,'authentication_failed');
+ }finally{global.fetch=orig}
+});
