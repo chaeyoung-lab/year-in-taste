@@ -76,3 +76,7 @@
 
 ### Open Library production diagnostics
 - Distinguishes upstream forbidden, invalid JSON, network and timeout responses; logs only operation, kind, error code and HTTP status. Optional server-side `OPENLIBRARY_CONTACT_EMAIL` should be a real application contact mailbox, as recommended by Open Library; no API key. Does not bypass upstream restrictions. Request-local fetch with per-instance slot scheduling avoids shared in-flight I/O across Worker requests. Live cause and success remain unverified.
+
+## v0.6.0 — Editorial Studio
+- Same-route product introduction with safe start/sample entry; existing editor, preview and exports remain directly accessible. Responsive editorial typography, green/cream palette, cleaner section hierarchy, preview and dialogs. Original CSS-only sample graphics, no additional network assets.
+- Adds Forest Yearbook (`editorial`) and Terracotta (`terracotta`) theme palettes and cover layouts; existing themes, canvas dimensions, JSON schema, draft recovery and export formats unchanged. New theme identifiers fall back to vintage when opened by older versions. New layouts are initial designs, browser and actual visual review required.
