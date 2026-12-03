@@ -133,3 +133,23 @@ test('IGDB OAuth, cache, alias fallback, normalization, safe images and errors',
  try{assert.equal((await call('op=detail&id=../')).status,400);assert.equal((await call('op=image&path=https://evil.test')).status,400);let a=await(await call('op=search&q=978-0-261-10334-4')).json();assert.equal(a.items[0].year,1937);assert.equal(calls[0].searchParams.get('q'),'isbn:9780261103344');const count=calls.length;let repeated=await(await call('op=search&q=978-0-261-10334-4')).json();assert.deepEqual(repeated,a);assert.equal(calls.length,count);assert.equal((await call('op=search&kind=unknown&q=x')).status,400);let b=await(await call('op=detail&id=OL1W')).json();assert.deepEqual(b.posters,['book:123','book:456']);assert.equal(b.item.creator,'Tolkien');let c=await(await call('op=search&kind=author&q=Tolkien')).json();assert.equal(c.items[0].id,'OL1A');assert.equal((await call('op=image&path=book:123')).headers.get('content-type'),'image/jpeg');assert.equal(calls.at(-1).searchParams.get('default'),'false');
  }finally{global.fetch=orig}
  });
+
+ test('API cache canonical key, rate budget, and errors are never cached',async()=>{
+ const src=fs.readFileSync('functions/api/_middleware.js','utf8');const {onRequest,keyFor,eligible,throttle}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+ const req=q=>new Request('https://example.test/api/musicbrainz?'+q);
+ assert.equal(keyFor(req('q=Sade&kind=artist')).url,keyFor(req('kind=artist&op=search&q=Sade')).url);
+ assert.equal(keyFor(req('op=image&path=x')),null);assert.equal(keyFor(req('q=x&q=y')),null);assert.equal(keyFor(req('q=x&unknown=1')),null);
+ const data=()=>new Response('{"items":[]}',{headers:{'content-type':'application/json','cache-control':'public, max-age=300'}});
+ assert(eligible(data()));assert(!eligible(new Response('{}',{status:429,headers:{'content-type':'application/json','cache-control':'public'}})));
+ for(let i=0;i<12;i++)assert(throttle('test','musicbrainz',1000));assert(!throttle('test','musicbrainz',1000));assert(throttle('test','musicbrainz',2000));assert(throttle('test','igdb',1000));
+ const old=Object.getOwnPropertyDescriptor(globalThis,'caches'),store=new Map();let hits=0;Object.defineProperty(globalThis,'caches',{configurable:true,value:{default:{match:async key=>store.get(key.url)?.clone(),put:async(key,value)=>store.set(key.url,value.clone())}}});
+ try{const context={request:req('q=Sade&kind=artist'),next:async()=>{hits++;return data()}};assert.equal((await onRequest(context)).headers.get('X-YIT-Cache'),'MISS');assert.equal((await onRequest(context)).headers.get('X-YIT-Cache'),'HIT');assert.equal(hits,1);
+ const err={request:req('q=fail'),next:async()=>new Response('{}',{status:503,headers:{'content-type':'application/json','cache-control':'no-store'}})};assert.equal((await onRequest(err)).status,503);assert.equal(store.size,1);
+ }finally{if(old)Object.defineProperty(globalThis,'caches',old);else delete globalThis.caches}
+ });
+ test('MusicBrainz explicit artist search and recording variants remain selectable',async()=>{
+ const src=fs.readFileSync('functions/api/musicbrainz.js','utf8');const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// grouping test').toString('base64'));
+ const orig=global.fetch;let query;const id=n=>'12345678-1234-1234-1234-123456789ab'+n;
+ global.fetch=async(url)=>{query=new URL(url).searchParams.get('query');return Response.json({recordings:[{id:id(1),title:'Self Control','artist-credit':[{name:'Laura Branigan'}],'first-release-date':'1993'},{id:id(2),title:'Self Control','artist-credit':[{name:'Laura Branigan'}],'first-release-date':'1984'},{id:id(3),title:'Self Control','artist-credit':[{name:'Other'}],'first-release-date':'1983'}]})};
+ try{const res=await onRequestGet({request:new Request('https://example.test/api/musicbrainz?'+new URLSearchParams({q:'Self Control / Laura Branigan',kind:'song'}))});let j=await res.json();assert(query.includes('AND artistname:(Laura Branigan)'));assert.equal(j.items.length,2);assert.equal(j.items[0].year,1984);assert.equal(j.items[0].versions[0].id,id(1));assert.equal(j.items[1].creator,'Other')}finally{global.fetch=orig}
+ });
