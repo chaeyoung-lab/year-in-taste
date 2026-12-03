@@ -131,3 +131,13 @@ test('IGDB game search and editable offline fallback',async({page})=>{
  await page.locator('[data-media-category="game"]').click();await page.locator('#media-search').click();await expect(page.locator('#searchsubmit')).toHaveText('搜索');await page.locator('#searchquery').fill('测试游戏');await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await expect(page.locator('#searchtitle')).toHaveText('Test Game');await page.locator('#searchapply').click();await saved(page);
  const a=page.locator('.award').last();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Test Game');await expect(a.getByPlaceholder('作者 / 品牌 / 补充信息',{exact:true})).toHaveValue('Studio · 2025');await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('我的游戏');await saved(page);const j=JSON.parse((await download(page,'#backup')).toString());expect(j.awards[0].media.source).toBe('igdb');expect(j.awards[0].title).toBe('我的游戏');
 });
+
+ test('music search supports song, album and artist, with legacy band award inference',async({page})=>{
+ await ready(page);const id='12345678-1234-1234-1234-123456789abc';let queries=[];
+ await page.route('**/api/musicbrainz?*',route=>{const u=new URL(route.request().url()),kind=u.searchParams.get('kind'),op=u.searchParams.get('op');queries.push([op,kind]);const item={id,title:kind==='artist'?'Sade':kind==='album'?'Diamond Life':'Self Control',originalTitle:'Original',creator:kind==='artist'?'':'Artist',year:1984,poster:null};return route.fulfill({json:op==='detail'?{item,posters:[]}:{items:[item]}})});
+ await page.locator('[data-media-category="music"]').click();await expect(page.locator('#media-subtype option')).toHaveCount(3);
+ for(const [i,kind,name] of [['0','song','Self Control'],['1','album','Diamond Life'],['2','artist','Sade']]){
+ await page.locator('#media-subtype').selectOption(i);await page.locator('#media-search').click();await expect(page.locator('#searchkind')).toHaveValue(kind);await page.locator('#searchquery').fill(name);await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await expect(page.locator('#searchtitle')).toHaveText(name);await page.locator('#searchapply').click();await saved(page);
+ }
+ const j=JSON.parse((await download(page,'#backup')).toString());expect(j.awards.map(a=>a.media.kind)).toEqual(['song','album','artist']);expect(queries.filter(x=>x[0]==='detail').map(x=>x[1])).toEqual(['song','album','artist']);
+ });
