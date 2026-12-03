@@ -83,3 +83,7 @@
 
 ### Product copy
 - Replaced conversational onboarding copy with short product labels, removed duplicate demo entry and instructions, moved device-specific saving guidance into expandable help. Retains privacy notices, provider attribution, destructive-action confirmation, error and recovery instructions. Version remains v0.6.0 Beta.
+
+## v0.6.1 — Ranking covers
+- All media categories and custom rankings support independent local cover uploads per rank; online search can select a cover for any rank for supported providers. Images and source metadata move with the work, including promotion into first place; award-level note and layout remain fixed.
+- Top 3/5 use vertical adaptive image/text rows; Top 10 uses two columns. All formats share the canvas renderer. Missing covers render as text without empty image boxes. Secondary covers compressed to 640px; IndexedDB remains primary storage and fallback journal size accounting includes rank covers. Existing schemaVersion 2 drafts import unchanged; older app versions may discard secondary covers, so back up before downgrading. Visual and live browser acceptance pending.
