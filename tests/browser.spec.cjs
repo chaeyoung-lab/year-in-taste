@@ -182,3 +182,18 @@ test('rank search selects cover for non-first place in all five media categories
  for(const category of ['movie','series','game','music','book']){await a.getByLabel('作品分类').selectOption(category);await a.locator('.rank-entry').first().locator('.rank-search').click();await page.locator('#searchquery').fill('Second place');await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await expect(page.locator('#searchposters button')).toHaveCount(2);await page.locator('#searchapply').click();await expect(a.locator('.rank-entry').first().locator('img.rank-thumb')).toHaveAttribute('src',/^data:image\/jpeg/);await saved(page)}
  let j=JSON.parse((await download(page,'#backup')).toString());expect(j.awards[0].ranking[0].media.source).toBe('openlibrary');expect(j.awards[0].cover).toBe('');expect(j.awards[0].ranking[0].cover).toMatch(/^data:image\/jpeg/);
 });
+
+test('storage manager cleans video and history without deleting current draft, then full reset',async({page})=>{
+ await ready(page);await page.locator('#name').fill('Old');await saved(page);await page.locator('#name').fill('Keep current');await addAward(page,'Keep award');await saved(page);
+ await page.evaluate(()=>new Promise((resolve,reject)=>{let r=indexedDB.open('year-in-taste-mobile',1);r.onsuccess=()=>{let db=r.result,tx=db.transaction('drafts','readwrite');tx.objectStore('drafts').put({blob:{size:2048},createdAt:Date.now()},'v2-last-video');tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error)}));
+ await page.locator('#storage-panel summary').click();await expect(page.locator('#storage-video')).toHaveText('2 KB');
+ await page.locator('#storage-clear-video').click();await expect(page.locator('#storage-video')).toHaveText('0 KB');await expect(page.locator('#name')).toHaveValue('Keep current');
+ page.once('dialog',d=>d.accept());await page.locator('#storage-clear-history').click();await expect(page.locator('#restoreprevious')).toBeDisabled();await expect(page.locator('#storage-history')).toHaveText('0 KB');await expect(page.locator('#name')).toHaveValue('Keep current');
+ page.once('dialog',d=>d.dismiss());await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('Keep current');
+ const accept=d=>d.accept();page.on('dialog',accept);await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('我的年度最佳');await expect(page.locator('.award')).toHaveCount(0);page.off('dialog',accept);
+ await page.reload();await expect(page.locator('#name')).toHaveValue('我的年度最佳');await expect(page.locator('.award')).toHaveCount(0);await expect(page.locator('#restoreprevious')).toBeDisabled();
+});
+test('full reset in another tab blocks stale draft overwrite',async({page,context})=>{
+ await ready(page);await page.locator('#name').fill('Private');await saved(page);const other=await context.newPage();await ready(other);await expect(other.locator('#name')).toHaveValue('Private');
+ await page.locator('#storage-panel summary').click();const accept=d=>d.accept();page.on('dialog',accept);await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('我的年度最佳');page.off('dialog',accept);await expect(other.locator('#saved')).toContainText('存在冲突');await other.locator('#name').fill('Stale');await other.close();await page.reload();await expect(page.locator('#name')).toHaveValue('我的年度最佳');
+});

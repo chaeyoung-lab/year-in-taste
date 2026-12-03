@@ -87,3 +87,9 @@
 ## v0.6.1 — Ranking covers
 - All media categories and custom rankings support independent local cover uploads per rank; online search can select a cover for any rank for supported providers. Images and source metadata move with the work, including promotion into first place; award-level note and layout remain fixed.
 - Top 3/5 use vertical adaptive image/text rows; Top 10 uses two columns. All formats share the canvas renderer. Missing covers render as text without empty image boxes. Secondary covers compressed to 640px; IndexedDB remains primary storage and fallback journal size accounting includes rank covers. Existing schemaVersion 2 drafts import unchanged; older app versions may discard secondary covers, so back up before downgrading. Visual and live browser acceptance pending.
+
+## v0.6.2 — 本机存储管理
+- 数据管理内新增可展开的容量估算、清理视频缓存、清理恢复备份、清除全部本地数据。容量为应用可读取记录的序列化估算，不等于浏览器/系统实际磁盘占用。
+- 视频缓存最长 7 天，在打开应用或恢复视频时清理，不依赖后台任务；单个视频仍限制 40 MiB。清理不删除用户已下载到相册或文件的副本。
+- IndexedDB 保存成功后，当前+前一版本序列化超过约 1.8 MB 时 LocalStorage 不再重复保存前一版本；IDB 仍保留恢复记录，异常时保留原有备用机制。清理恢复备份不删除当前已保存年鉴；其他标签页最近的未保存日志保留。全部清除需两次确认，以无个人内容的空白修订标记防止旧标签页覆盖。数据库不可用时拒绝清理，避免误删仅有副本；提示先备份。
+- CI 新增容量、过期、清理、跨标签页、旧稿保护测试。仍需实际手机存储和部署验收。浏览器实际容量及回收由系统管理。
