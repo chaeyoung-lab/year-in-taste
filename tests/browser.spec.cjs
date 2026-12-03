@@ -44,7 +44,7 @@ test('image upload, manual layout and valid PNG export',async({page})=>{
  await page.locator('.award input[type=file]').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
  await expect(page.locator('.award .coverthumb')).toHaveAttribute('src',/^data:image\/jpeg/);
  await page.locator('.award').getByLabel('海报排版').selectOption('portrait');await saved(page);
- await exportTab(page);await page.locator('#export-panel details').evaluate(e=>e.open=true);
+ await exportTab(page);await page.locator('#export-panel .export details').evaluate(e=>e.open=true);
  const b=await download(page,'#png');expect(b.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(b.readUInt32BE(16)).toBe(1080);expect(b.readUInt32BE(20)).toBe(1350);
  expect(errors).toEqual([]);
 });
@@ -60,7 +60,7 @@ test('group gallery, collage and ZIP',async({page})=>{
  await page.locator('#galleryopen').click();await page.locator('#galleryprepare').click();await expect(page.locator('#galleryimages img')).toHaveCount(3);await expect(page.locator('#gallerystatus')).toContainText('已生成 3 张');await page.locator('#galleryclose').click();
  await page.locator('#collageopen').click();await page.locator('#galleryprepare').click();await expect(page.locator('#collageimage')).toBeVisible();
  const png=await download(page,'#collagedownload');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');await page.locator('#galleryclose').click();
- await page.locator('#export-panel details').evaluate(e=>e.open=true);const zip=await download(page,'#zip');expect(zip.readUInt32LE(0)).toBe(0x04034b50);expect(zip.readUInt32LE(zip.length-22)).toBe(0x06054b50);expect(zip.readUInt16LE(zip.length-12)).toBe(3);
+ await page.locator('#export-panel .export details').evaluate(e=>e.open=true);const zip=await download(page,'#zip');expect(zip.readUInt32LE(0)).toBe(0x04034b50);expect(zip.readUInt32LE(zip.length-22)).toBe(0x06054b50);expect(zip.readUInt16LE(zip.length-12)).toBe(3);
 });
 test('slideshow manual navigation and automatic playback',async({page})=>{
  await ready(page);await addAward(page,'Motion QA');await exportTab(page);await page.locator('#motionopen').click();
@@ -85,7 +85,7 @@ test('Top N editing, ordering, shrink confirmation, reload and PNG',async({page}
  await page.reload();await expect(a.getByLabel('榜单类型')).toHaveValue('10');
  await expect(a.getByPlaceholder('第 10 名作品 / 人物',{exact:true})).toHaveValue('Tenth');
  await a.getByRole('button',{name:'预览',exact:true}).click();await exportTab(page);
- await page.locator('#export-panel details').evaluate(e=>e.open=true);
+ await page.locator('#export-panel .export details').evaluate(e=>e.open=true);
  const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(png.readUInt32BE(16)).toBe(1080);
  await edit(page);const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0].ranking).toHaveLength(9);expect(json.awards[0].ranking[0].title).toBe('Third');
 });
@@ -117,11 +117,11 @@ test('TMDB search, alternate poster, editable data and persisted PNG',async({pag
  await expect(page.locator('#searchtitle')).toHaveText('测试电影');await page.locator('#searchposters button').nth(2).click();await expect(page.locator('#searchposters button').nth(2)).toHaveAttribute('aria-pressed','true');await page.locator('#searchapply').click();await saved(page);
  const a=page.locator('.award').last();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('测试电影');await expect(a.getByPlaceholder('作者 / 品牌 / 补充信息',{exact:true})).toHaveValue('Director · 2025');await expect(a.locator('.coverthumb')).toHaveAttribute('src',/^data:image\/jpeg/);
  await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('My title');await saved(page);await page.reload();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('My title');const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0].media.sourceId).toBe('42');
- await a.getByRole('button',{name:'预览',exact:true}).click();await exportTab(page);await page.locator('#export-panel details').evaluate(e=>e.open=true);const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+ await a.getByRole('button',{name:'预览',exact:true}).click();await exportTab(page);await page.locator('#export-panel .export details').evaluate(e=>e.open=true);const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
 });
 test('TMDB unconfigured or offline: manual entry stays available',async({page})=>{
  await ready(page);await page.route('**/api/tmdb?*',route=>route.fulfill({status:503,json:{error:'not_configured'}}));
- await page.locator('[data-media-category="series"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Series');await page.locator('#searchsubmit').click();await expect(page.locator('#searchstatus')).toContainText('服务尚未配置');
+ await page.locator('[data-media-category="series"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Series');await page.locator('#searchsubmit').click();await expect(page.locator('#searchstatus')).toContainText('搜索服务尚未配置');
  await page.locator('#searchmanual').click();const a=page.locator('.award').last();await expect(a.getByLabel('作品分类')).toHaveValue('series');await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Offline Series');await saved(page);
 });
 
@@ -155,3 +155,12 @@ test('IGDB game search and editable offline fallback',async({page})=>{
  await ready(page);let picked;await page.route('**/api/musicbrainz?*',route=>{let u=new URL(route.request().url());const x={id:'first',title:'Self Control',creator:'Laura Branigan',year:1984,poster:null},y={...x,id:'second',year:1993};if(u.searchParams.get('op')==='detail'){picked=u.searchParams.get('id');return route.fulfill({json:{item:y,posters:[]}})}return route.fulfill({json:{items:[{...x,versions:[y]}]}})});
  await page.locator('[data-media-category="music"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Self Control / Laura Branigan');await page.locator('#searchsubmit').click();await page.locator('.search-versions summary').click();await page.locator('.search-versions .search-result').click();await expect(page.locator('#searchcreator')).toContainText('1993');expect(picked).toBe('second');
  });
+
+ test('editorial welcome and new themes preserve local draft and exported dimensions',async({page})=>{
+ await ready(page);await expect(page.locator('.editorial-hero')).toBeVisible();await page.locator('#hero-start').click();await expect(page.locator('#name')).toBeFocused();await page.locator('#name').fill('Editorial QA');await addAward(page,'A favorite');await page.locator('#themes').getByRole('button',{name:'森林年鉴'}).click();await saved(page);let j=JSON.parse((await download(page,'#backup')).toString());expect(j.theme).toBe('editorial');expect(j.name).toBe('Editorial QA');expect(j.awards.length).toBe(1);await page.reload();await expect(page.locator('#name')).toHaveValue('Editorial QA');await expect(page.locator('#themes').getByRole('button',{name:'森林年鉴'})).toHaveAttribute('aria-pressed','true');await exportTab(page);await expect(page.locator('#preview')).toHaveAttribute('width','1080');await expect(page.locator('#preview')).toHaveAttribute('height','1350');
+ });
+ test('hero sample cannot overwrite a draft without confirmation',async({page})=>{
+ await ready(page);await page.locator('#name').fill('Keep my draft');await saved(page);page.once('dialog',d=>d.dismiss());await page.locator('#hero-demo').click();await expect(page.locator('#name')).toHaveValue('Keep my draft');
+ });
+
+ test('product copy keeps essential privacy and help without duplicate introductions',async({page})=>{await ready(page);await expect(page.locator('.hero-copy h2')).toHaveText('我的年度最佳');await expect(page.locator('#quickdemo')).toHaveCount(0);await expect(page.locator('#studio-settings .intro')).toHaveCount(0);await expect(page.locator('footer')).toContainText('无需登录');await expect(page.locator('footer')).toContainText('This product uses the TMDB API');await exportTab(page);await expect(page.locator('.export-help')).toBeVisible();await expect(page.locator('.export-help')).not.toHaveAttribute('open','');});
