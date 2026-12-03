@@ -1,0 +1,69 @@
+const {test,expect}=require('@playwright/test');
+const fs=require('node:fs/promises');
+async function ready(page){
+ await page.goto('/');
+ await expect(page.locator('.layout')).not.toHaveAttribute('inert','');
+ await expect(page.locator('#name')).toBeEditable();
+}
+async function saved(page){await expect(page.locator('#saved')).toContainText('已保存在本机')}
+async function tab(page,name){let b=page.locator('[data-tab="'+name+'"]');if(await b.isVisible())await b.click()}
+async function edit(page){await tab(page,'edit')}
+async function exportTab(page){await tab(page,'export')}
+async function addAward(page,title){await edit(page);await page.locator('#add').click();await page.locator('.award').last().getByPlaceholder('获奖作品 / 人物',{exact:true}).fill(title)}
+async function download(page,id){let d=page.waitForEvent('download');await page.locator(id).click();let file=await d;return fs.readFile(await file.path())}
+test('draft persists after reload; award CRUD and reorder',async({page})=>{
+ await ready(page);await page.locator('#name').fill('QA 年鉴');await addAward(page,'FIRST');await addAward(page,'SECOND');
+ await page.locator('.award').last().getByRole('button',{name:'上移奖项'}).click();
+ await saved(page);await page.reload();await expect(page.locator('#name')).toHaveValue('QA 年鉴');
+ await expect(page.locator('.award')).toHaveCount(2);
+ await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('SECOND');
+ page.once('dialog',d=>d.accept());await page.locator('.award').first().getByRole('button',{name:'删除',exact:true}).click();await saved(page);
+ await expect(page.locator('.award')).toHaveCount(1);await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('FIRST');
+});
+test('legacy LocalStorage draft migration',async({page})=>{
+ await page.addInitScript(()=>{if(!localStorage.getItem('qa-seeded')){localStorage.setItem('year-in-taste-v1',JSON.stringify({name:'旧版 QA',year:2025,theme:'night',awards:[{label:'旧奖项',title:'旧作品',fit:'crop'}]}));localStorage.setItem('qa-seeded','1')}});
+ await ready(page);await expect(page.locator('#name')).toHaveValue('旧版 QA');await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('旧作品');
+ await page.locator('#name').fill('新版 QA');await saved(page);await page.reload();await expect(page.locator('#name')).toHaveValue('新版 QA');
+});
+test('previous successful version can be restored',async({page})=>{
+ await ready(page);await page.locator('#name').fill('Version A');await saved(page);await page.locator('#name').fill('Version B');await saved(page);
+ page.once('dialog',d=>d.accept());await page.locator('#restoreprevious').click();await expect(page.locator('#name')).toHaveValue('Version A');await saved(page);
+});
+test('two tabs do not silently overwrite a newer draft',async({page,context})=>{
+ await ready(page);await page.locator('#name').fill('Initial');await saved(page);
+ const other=await context.newPage();await ready(other);await expect(other.locator('#name')).toHaveValue('Initial');
+ await page.locator('#name').fill('Remote saved');await saved(page);
+ await expect(other.locator('#saved')).toContainText('存在冲突');
+ await other.locator('#name').fill('Stale tab');await expect(other.locator('#recoverybar')).toBeVisible();await other.close();
+ await page.reload();await expect(page.locator('#name')).toHaveValue('Remote saved');
+});
+test('image upload, manual layout and valid PNG export',async({page})=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await ready(page);await addAward(page,'Image QA');
+ const image=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=300;c.height=500;const ctx=c.getContext('2d');ctx.fillStyle='#52795b';ctx.fillRect(0,0,c.width,c.height);return c.toDataURL('image/png').split(',')[1]});
+ await page.locator('.award input[type=file]').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
+ await expect(page.locator('.award .coverthumb')).toHaveAttribute('src',/^data:image\/jpeg/);
+ await page.locator('.award').getByLabel('海报排版').selectOption('portrait');await saved(page);
+ await exportTab(page);await page.locator('#export-panel details').evaluate(e=>e.open=true);
+ const b=await download(page,'#png');expect(b.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(b.readUInt32BE(16)).toBe(1080);expect(b.readUInt32BE(20)).toBe(1350);
+ expect(errors).toEqual([]);
+});
+test('JSON export and import round trip',async({page})=>{
+ await ready(page);await page.locator('#name').fill('Backup QA');await addAward(page,'Saved Award');await saved(page);
+ const b=await download(page,'#backup');const json=JSON.parse(b.toString());expect(json.schemaVersion).toBe(2);expect(json.awards[0].title).toBe('Saved Award');
+ await page.locator('#name').fill('Temporary');await saved(page);
+ page.once('dialog',d=>d.accept());await page.locator('#importfile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:b});
+ await expect(page.locator('#name')).toHaveValue('Backup QA');await saved(page);
+});
+test('group gallery, collage and ZIP',async({page})=>{
+ await ready(page);await addAward(page,'Gallery QA');await exportTab(page);
+ await page.locator('#galleryopen').click();await page.locator('#galleryprepare').click();await expect(page.locator('#galleryimages img')).toHaveCount(3);await expect(page.locator('#gallerystatus')).toContainText('已生成 3 张');await page.locator('#galleryclose').click();
+ await page.locator('#collageopen').click();await page.locator('#galleryprepare').click();await expect(page.locator('#collageimage')).toBeVisible();
+ const png=await download(page,'#collagedownload');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');await page.locator('#galleryclose').click();
+ await page.locator('#export-panel details').evaluate(e=>e.open=true);const zip=await download(page,'#zip');expect(zip.readUInt32LE(0)).toBe(0x04034b50);expect(zip.readUInt32LE(zip.length-22)).toBe(0x06054b50);expect(zip.readUInt16LE(zip.length-12)).toBe(3);
+});
+test('slideshow manual navigation and automatic playback',async({page})=>{
+ await ready(page);await addAward(page,'Motion QA');await exportTab(page);await page.locator('#motionopen').click();
+ await expect(page.locator('#motionstatus')).toContainText('1 / 3');await page.locator('#motionnext').click();await expect(page.locator('#motionstatus')).toContainText('2 / 3');
+ await page.locator('#motionseconds').selectOption('2');await page.locator('#motionplay').click();await expect(page.locator('#motionstatus')).toContainText('3 / 3',{timeout:10000});await page.locator('#motionclose').click();await expect(page.locator('#motion-dialog')).not.toBeVisible();
+});
