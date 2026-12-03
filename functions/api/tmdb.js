@@ -5,7 +5,9 @@ const pathOK=p=>typeof p==='string'&&/^\/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|web
 const str=(v,n=200)=>typeof v==='string'?v.slice(0,n):'';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':status===200?'public, max-age=120':'no-store','x-content-type-options':'nosniff'}});
 function normalize(x,type){return {id:Number(x.id),title:str(type==='movie'?x.title:x.name),originalTitle:str(type==='movie'?x.original_title:x.original_name),year:Number(String(type==='movie'?x.release_date:x.first_air_date).slice(0,4))||null,poster:pathOK(x.poster_path)?x.poster_path:null}}
-async function requestTMDB(path,params,token){const u=new URL(ROOT+path);for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);const res=await fetch(u,{headers:{Authorization:'Bearer '+token,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(10000)});if(!res.ok)throw {status:res.status};return res.json()}
+// Older Workers compatibility dates reject redirect:"error" before networking.
+async function safeFetch(url,options={}){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{const res=await fetch(String(url),{...options,redirect:'manual',signal:controller.signal});if(res.status>=300&&res.status<400)throw {code:'upstream_redirect',status:res.status};return res}catch(e){if(controller.signal.aborted)throw {code:'upstream_timeout'};throw e}finally{clearTimeout(timer)}}
+async function requestTMDB(path,params,token){const u=new URL(ROOT+path);for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);const res=await safeFetch(u,{headers:{Authorization:'Bearer '+token.trim(),Accept:'application/json'}});if(!res.ok)throw {status:res.status};return res.json()}
 export async function onRequestGet({request,env}){
  const u=new URL(request.url),op=u.searchParams.get('op')||'search';
  const token=env.TMDB_ACCESS_TOKEN;
@@ -15,7 +17,7 @@ export async function onRequestGet({request,env}){
   if(op==='image'){
    const path=u.searchParams.get('path'),size=u.searchParams.get('size')==='thumb'?'w185':'w780';
    if(!pathOK(path))return json({error:'invalid_image'},400);
-   const res=await fetch(IMAGE+size+path,{redirect:'error',signal:AbortSignal.timeout(10000)});
+   const res=await safeFetch(IMAGE+size+path);
    const mime=(res.headers.get('content-type')||'').split(';')[0];
    if(!res.ok||!['image/jpeg','image/png','image/webp'].includes(mime))return json({error:'image_unavailable'},502);
    if(Number(res.headers.get('content-length'))>5000000)return json({error:'image_too_large'},413);
@@ -39,5 +41,5 @@ export async function onRequestGet({request,env}){
    return json({item,posters:[...new Set(paths)].slice(0,12)});
   }
   return json({error:'invalid_operation'},400);
- }catch(e){return json({error:e?.status===401||e?.status===403?'authentication_failed':e?.status===429?'rate_limited':e?.status===404?'not_found':'upstream_unavailable'},e?.status===429?429:e?.status===404?404:502)}
+  }catch(e){const error=e?.status===401||e?.status===403?'authentication_failed':e?.status===429?'rate_limited':e?.status===404?'not_found':e?.code==='upstream_redirect'?'upstream_redirect':e?.code==='upstream_timeout'?'upstream_timeout':'upstream_unavailable';const upstreamStatus=Number.isInteger(e?.status)?e.status:null;console.warn('TMDB request failed',JSON.stringify({op,error,upstreamStatus}));return json({error,upstreamStatus},e?.status===429?429:e?.status===404?404:502)}
 }
