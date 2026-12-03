@@ -153,3 +153,10 @@ test('IGDB OAuth, cache, alias fallback, normalization, safe images and errors',
  global.fetch=async(url)=>{query=new URL(url).searchParams.get('query');return Response.json({recordings:[{id:id(1),title:'Self Control','artist-credit':[{name:'Laura Branigan'}],'first-release-date':'1993'},{id:id(2),title:'Self Control','artist-credit':[{name:'Laura Branigan'}],'first-release-date':'1984'},{id:id(3),title:'Self Control','artist-credit':[{name:'Other'}],'first-release-date':'1983'}]})};
  try{const res=await onRequestGet({request:new Request('https://example.test/api/musicbrainz?'+new URLSearchParams({q:'Self Control / Laura Branigan',kind:'song'}))});let j=await res.json();assert(query.includes('AND artistname:(Laura Branigan)'));assert.equal(j.items.length,2);assert.equal(j.items[0].year,1984);assert.equal(j.items[0].versions[0].id,id(1));assert.equal(j.items[1].creator,'Other')}finally{global.fetch=orig}
  });
+
+ test('Open Library diagnostics distinguish forbidden, invalid JSON and transport errors',async()=>{
+ const src=fs.readFileSync('functions/api/openlibrary.js','utf8');const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// diagnostics test').toString('base64'));let mode=403,ua='';const orig=global.fetch;
+ global.fetch=async(url,o)=>{ua=o.headers['User-Agent'];if(mode==='network')throw new TypeError('private network detail');if(mode==='html')return new Response('<html>blocked</html>');return new Response('{}',{status:mode})};
+ const call=q=>onRequestGet({request:new Request('https://example.test/api/openlibrary?'+new URLSearchParams({q})),env:{OPENLIBRARY_CONTACT_EMAIL:'contact@example.org'}});
+ try{let a=await(await call('A')).json();assert.equal(a.error,'upstream_forbidden');assert.equal(a.upstreamStatus,403);assert(ua.includes('contact@example.org'));mode='html';let b=await(await call('B')).json();assert.equal(b.error,'upstream_invalid_json');mode='network';let c=await(await call('C')).json();assert.equal(c.error,'upstream_network_error');assert(!JSON.stringify(c).includes('private network detail'))}finally{global.fetch=orig}
+ });
