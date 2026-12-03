@@ -80,3 +80,6 @@
 ## v0.6.0 — Editorial Studio
 - Same-route product introduction with safe start/sample entry; existing editor, preview and exports remain directly accessible. Responsive editorial typography, green/cream palette, cleaner section hierarchy, preview and dialogs. Original CSS-only sample graphics, no additional network assets.
 - Adds Forest Yearbook (`editorial`) and Terracotta (`terracotta`) theme palettes and cover layouts; existing themes, canvas dimensions, JSON schema, draft recovery and export formats unchanged. New theme identifiers fall back to vintage when opened by older versions. New layouts are initial designs, browser and actual visual review required.
+
+### Product copy
+- Replaced conversational onboarding copy with short product labels, removed duplicate demo entry and instructions, moved device-specific saving guidance into expandable help. Retains privacy notices, provider attribution, destructive-action confirmation, error and recovery instructions. Version remains v0.6.0 Beta.
