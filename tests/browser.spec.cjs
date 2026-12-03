@@ -121,7 +121,7 @@ test('TMDB search, alternate poster, editable data and persisted PNG',async({pag
 });
 test('TMDB unconfigured or offline: manual entry stays available',async({page})=>{
  await ready(page);await page.route('**/api/tmdb?*',route=>route.fulfill({status:503,json:{error:'not_configured'}}));
- await page.locator('[data-media-category="series"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Series');await page.locator('#searchsubmit').click();await expect(page.locator('#searchstatus')).toContainText('服务尚未配置');
+ await page.locator('[data-media-category="series"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Series');await page.locator('#searchsubmit').click();await expect(page.locator('#searchstatus')).toContainText('搜索服务尚未配置');
  await page.locator('#searchmanual').click();const a=page.locator('.award').last();await expect(a.getByLabel('作品分类')).toHaveValue('series');await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Offline Series');await saved(page);
 });
 
@@ -162,3 +162,5 @@ test('IGDB game search and editable offline fallback',async({page})=>{
  test('hero sample cannot overwrite a draft without confirmation',async({page})=>{
  await ready(page);await page.locator('#name').fill('Keep my draft');await saved(page);page.once('dialog',d=>d.dismiss());await page.locator('#hero-demo').click();await expect(page.locator('#name')).toHaveValue('Keep my draft');
  });
+
+ test('product copy keeps essential privacy and help without duplicate introductions',async({page})=>{await ready(page);await expect(page.locator('.hero-copy h2')).toHaveText('我的年度最佳');await expect(page.locator('#quickdemo')).toHaveCount(0);await expect(page.locator('#studio-settings .intro')).toHaveCount(0);await expect(page.locator('footer')).toContainText('无需登录');await expect(page.locator('footer')).toContainText('This product uses the TMDB API');await exportTab(page);await expect(page.locator('.export-help')).toBeVisible();await expect(page.locator('.export-help')).not.toHaveAttribute('open','');});
