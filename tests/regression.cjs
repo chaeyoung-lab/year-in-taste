@@ -99,3 +99,15 @@ test('IGDB OAuth, cache, alias fallback, normalization, safe images and errors',
  fail=429;assert.equal((await call('op=search&q=Game')).status,429);fail=401;assert.equal((await(await call('op=detail&id=42')).json()).error,'authentication_failed');
  }finally{global.fetch=orig}
 });
+
+ test('IGDB localized name search and bounded known Chinese fallback',async()=>{
+ const src=fs.readFileSync('functions/api/igdb.js','utf8');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// localized test instance').toString('base64'));
+ const env={IGDB_CLIENT_ID:'local-test',IGDB_CLIENT_SECRET:'local-secret'},call=q=>onRequestGet({request:new Request('https://example.test/api/igdb?'+new URLSearchParams({op:'search',q})),env});
+ const orig=global.fetch;const calls=[];const localized={id:101,name:'Localized Game',game_localizations:[{name:'本地化游戏'}]},bg={id:102,name:"Baldur's Gate 3"};
+ global.fetch=async(url,o)=>{let u=new URL(url),p=u.pathname,b=o.body;calls.push({p,b});if(u.hostname==='id.twitch.tv')return Response.json({access_token:'token',expires_in:3600});if(p.endsWith('/alternative_names'))return Response.json([]);if(p.endsWith('/game_localizations'))return Response.json(b.includes('本地化游戏')?[{game:101}]:[]);if(b.includes('where id = (101)'))return Response.json([localized]);if(b.includes('search "Baldur\'s Gate'))return Response.json([bg]);return Response.json([])};
+ try{let a=await(await call('本地化游戏')).json();assert.equal(a.items[0].id,101);assert(a.items[0].aliases.includes('本地化游戏'));assert(calls.some(x=>x.p.endsWith('/game_localizations')));
+ let b=await(await call('博德之门')).json();assert.equal(b.items[0].originalTitle,"Baldur's Gate 3");let c=await(await call('博德之门 3')).json();assert.equal(c.items[0].id,102);
+ let d=await(await call('未知游戏名称')).json();assert.deepEqual(d.items,[]);assert.equal(calls.filter(x=>x.b?.includes('search "Baldur\'s Gate')).length,2);
+ }finally{global.fetch=orig}
+ });
