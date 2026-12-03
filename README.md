@@ -31,3 +31,9 @@
 - Node 回归测试：`node --test tests/regression.cjs`（28 个用例）。
 - 浏览器测试：`npm install --no-save --package-lock=false @playwright/test@1.56.1`，`npx playwright install chromium webkit`，`npx playwright test`。8 个场景 × 3 个项目：桌面 Chromium、Pixel 7 模拟 Chromium、iPhone 13 模拟 WebKit。
 - GitHub Actions：PR 和 main 提交触发 Regression QA；浏览器报告保留 7 天。合并前检查两个 job 是否通过；未配置强制分支保护规则。WebKit 模拟不等同真实 iOS Safari，系统相册分享、视频编码和手机异常关机仍需实机验证。
+
+## v0.5.0 — Top N 排行榜
+- 在奖项区选择「＋ 排行榜」或将现有奖项的榜单类型切换为单项最佳 / Top 3 / Top 5 / Top 10。第 1 名复用原作品、作者、封面及理由字段，其余名次提供作品与补充信息，可上下调整；第 1 名需直接编辑，暂不提供交换第 1 名与其他名次的按钮。
+- 缩短排行榜时，如果将移除有内容的名次，先提示确认。排行海报、总榜、文案、PNG、ZIP、拼图、视频复用同一渲染及导出链路。每个排行榜输出一张海报，Top 10 为紧凑版（不展示长理由），完整理由仍保留于数据与文案。
+- JSON 与草稿的 schemaVersion 仍为 2，增加可选 ranking 数组；旧数据迁移为单项最佳。降级到 v0.4.x 后编辑可能丢失新增排名字段，回滚前请备份 JSON。
+- 新增 4 个 Node 用例及 1 个 E2E 场景（3 个浏览器项目）。此版本不包含国际化，多语言将独立开发。
