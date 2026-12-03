@@ -127,3 +127,10 @@ test('TMDB unconfigured or offline: manual entry stays available',async({page})=
  await page.locator('[data-media-category="series"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Series');await page.locator('#searchsubmit').click();await expect(page.locator('#searchstatus')).toContainText('服务尚未配置');
  await page.locator('#searchmanual').click();const a=page.locator('.award').last();await expect(a.getByLabel('作品分类')).toHaveValue('series');await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Offline Series');await saved(page);
 });
+
+test('IGDB game search and editable offline fallback',async({page})=>{
+ await ready(page);const item={id:42,title:'Test Game',originalTitle:'Test Game',creator:'Studio',year:2025,poster:null,aliases:['测试游戏']};
+ await page.route('**/api/igdb?*',route=>{let op=new URL(route.request().url()).searchParams.get('op');return route.fulfill({json:op==='detail'?{item,posters:[]}:{items:[item]}})});
+ await page.locator('[data-media-category="game"]').click();await page.locator('#media-search').click();await expect(page.locator('#searchsubmit')).toHaveText('搜索 IGDB');await page.locator('#searchquery').fill('测试游戏');await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await expect(page.locator('#searchtitle')).toHaveText('Test Game');await page.locator('#searchapply').click();await saved(page);
+ const a=page.locator('.award').last();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Test Game');await expect(a.getByPlaceholder('作者 / 品牌 / 补充信息',{exact:true})).toHaveValue('Studio · 2025');await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('我的游戏');await saved(page);const j=JSON.parse((await download(page,'#backup')).toString());expect(j.awards[0].media.source).toBe('igdb');expect(j.awards[0].title).toBe('我的游戏');
+});
