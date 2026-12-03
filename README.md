@@ -51,3 +51,9 @@
 - API 仅允许固定的 TMDB 主机和搜索、详情、海报操作，校验参数、限制结果数量和图片大小、过滤成人结果、处理认证/限流/网络异常。封面转成现有的本机 JPEG 数据格式，避免 Canvas 跨域问题。查询会发送给 TMDB；榜单不上传。
 - 关于/数据来源区域显示 TMDB 署名和免责声明。API 非商业条件与第三方图片版权仍需遵守。建议公开推广前配置 Cloudflare 请求频率限制，当前未实施全站强制限流。
 - CI 使用模拟 API 响应，不消耗真实配额；实际 Cloudflare Secret、TMDB 连通性、Logo 可访问性需部署后验证。季度、人物、批量联网匹配和其他三类 API 后续实现。
+
+## v0.5.3 — IGDB 游戏搜索
+- 游戏名称、开发商、年份、封面及官方 artwork；搜索结果和排行榜继续支持手动修改、上传或移除封面。中文等别名在原始搜索无结果时补查，覆盖程度取决于 IGDB 数据；不保证中文本地化或俗称命中。
+- Twitch 开发者应用须为 Confidential，Cloudflare Pages Production Secrets：`IGDB_CLIENT_ID` 与 `IGDB_CLIENT_SECRET`。后端 `/api/igdb` 通过 client_credentials 取得 app access token，在当前运行实例缓存并自动按有效期更新；不需要用户 Twitch 登录。
+- 固定上游主机、拒绝重定向、过滤查询语法字符、参数及图片限制、实例内请求节流。此节流不是全局限流；公开推广前仍需配置全站限流。
+- CI 使用模拟 OAuth 和 IGDB 返回值；实际凭证及公网部署需验证。IGDB 非商业使用遵守 Twitch Developer Service Agreement，注意封面权利。
