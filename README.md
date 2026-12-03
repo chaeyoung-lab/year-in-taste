@@ -69,3 +69,10 @@
 
 ## v0.5.5 — Open Library 书籍搜索
 - 支持书籍/小说、作家搜索；书籍可用书名、作者、ISBN，选择作品后获取作者、首次出版年份与候选封面（作品级，不保证精确对应 ISBN 版本）。作家照片若无可手动上传。无 API 密钥；缓存和限流仅限当前实例。中文、日文覆盖取决于 Open Library 数据，真实公网连接尚待验证。
+
+## v0.5.6 — 搜索体验与基础防护
+- 歌曲/专辑支持 `名称 / 艺人` 联合检索；歌曲同标题同艺人记录分组，当前结果中较早发行记录优先展示，其他版本可展开选择（不保证原版或完整版本列表）。专辑优先匹配完整标题及 Album 类型。
+- API 中间件对成功的公开 JSON 搜索/详情按原有 Cache-Control TTL 缓存；Cloudflare Cache API 缓存仅在当前数据中心共享，不是全局缓存。每实例按来源 IP 与数据源对未命中请求实行短时令牌桶（突发12，约每秒恢复1），不持久记录 IP、不设每日配额。错误不缓存，图片仍按现有代理策略。没有部署级 WAF、跨区域全局限流或全局请求合并；公开推广前需进一步配置。缓存可能包含公开作品查询词。所有榜单继续本地保存。
+
+### Open Library production diagnostics
+- Distinguishes upstream forbidden, invalid JSON, network and timeout responses; logs only operation, kind, error code and HTTP status. Optional server-side `OPENLIBRARY_CONTACT_EMAIL` should be a real application contact mailbox, as recommended by Open Library; no API key. Does not bypass upstream restrictions. Request-local fetch with per-instance slot scheduling avoids shared in-flight I/O across Worker requests. Live cause and success remain unverified.
