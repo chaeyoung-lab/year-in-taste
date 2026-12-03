@@ -216,3 +216,26 @@ test.describe('Japanese system language',()=>{
   await page.locator('[data-media-category="book"]').click();await expect(page.locator('#media-subtype option').nth(2)).toHaveText('年間ベスト作家');await page.locator('#media-subtype').selectOption('2');await page.route('**/api/openlibrary?*',route=>route.fulfill({status:503,json:{error:'not_configured'}}));await page.locator('#media-search').click();await expect(page.locator('#searchkind')).toHaveValue('author');await page.locator('#searchquery').fill('Tolkien');await page.locator('#searchsubmit').click();await expect(page.locator('#searchstatus')).toContainText('検索サービスが未設定です。');
  });
 });
+
+test('TV search expands only best match, chooses season cover, and preserves metadata on reload and export',async({page})=>{
+ await ready(page);const calls=[];const poster=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=30;c.height=45;c.getContext('2d').fillRect(0,0,30,45);return c.toDataURL('image/png').split(',')[1]});
+ const series={id:60574,title:'浴血黑帮',originalTitle:'Peaky Blinders',year:2013,poster:'/series.jpg'},other={id:42,title:'其他剧集',year:2020,poster:null};
+ const season=n=>({id:60574,kind:'season',seasonNumber:n,title:'浴血黑帮 · 第'+n+'季',originalTitle:'Peaky Blinders · Season '+n,year:n===3?2016:2013,creator:'Creator',episodeCount:6,poster:'/s'+n+'.jpg'});
+ await page.route('**/api/tmdb?*',route=>{const p=new URL(route.request().url()).searchParams,op=p.get('op');calls.push(Object.fromEntries(p));if(op==='image')return route.fulfill({contentType:'image/png',body:Buffer.from(poster,'base64')});if(op==='search')return route.fulfill({json:{items:[series,other],requestedSeason:3}});if(op==='seasons')return route.fulfill({json:{items:p.get('id')==='60574'?[season(1),season(3)]:[]}});if(op==='season_detail')return route.fulfill({json:{item:{...season(3),title:'第三季'},posters:['/s3.jpg','/s3alt.jpg']}});return route.fulfill({json:{item:series,posters:['/series.jpg']}})});
+ await page.locator('[data-media-category="series"]').click();await page.locator('#media-subtype').selectOption('1');await page.locator('#media-search').click();await page.locator('#searchquery').fill('浴血黑帮 第三季');await page.locator('#searchsubmit').click();
+ await expect(page.locator('.season-group').first()).toHaveAttribute('open','');await expect(page.locator('.season-group').nth(1)).not.toHaveAttribute('open','');await expect(page.locator('.season-match')).toContainText('第3季');
+ expect(calls.filter(x=>x.op==='seasons').map(x=>x.id)).toEqual(['60574']);expect(calls.find(x=>x.op==='search').language).toBe('zh-CN');
+ await page.locator('.season-group').nth(1).locator('summary').click();await expect(page.locator('.season-group').nth(1)).toContainText('暂无季度');
+ await page.locator('.season-match').click();await expect(page.locator('#searchtitle')).toHaveText('浴血黑帮 · 第3季');await expect(page.locator('#searchposters button')).toHaveCount(3);
+ await page.locator('#searchposters button').nth(2).click();await page.locator('#searchapply').click();await saved(page);await page.reload();
+ await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('浴血黑帮 · 第3季');await expect(page.locator('.award .coverthumb')).toHaveAttribute('src',/^data:image\/jpeg/);
+ const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0].media).toMatchObject({source:'tmdb',sourceId:'60574',kind:'season',seasonNumber:3,year:2016});
+ expect(calls.some(x=>x.op==='season_detail'&&x.seasonNumber==='3'&&x.id==='60574')).toBeTruthy();expect(calls.some(x=>x.op==='image'&&x.path==='/s3alt.jpg'&&x.size==='full')).toBeTruthy();
+});
+test.describe('Japanese TMDB locale',()=>{
+ test.use({locale:'ja-JP'});
+ test('passes Japanese locale to movie and season list requests',async({page})=>{
+  await ready(page);const calls=[];await page.route('**/api/tmdb?*',route=>{const p=new URL(route.request().url()).searchParams;calls.push(Object.fromEntries(p));return route.fulfill({json:{items:p.get('op')==='search'?[{id:1,title:'テスト',year:2025}]:[]}})});
+  await page.locator('[data-media-category="series"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('テスト シーズン2');await page.locator('#searchsubmit').click();await expect(page.locator('.season-group').first()).toContainText('シーズン情報なし');expect(calls.filter(x=>x.op==='search'||x.op==='seasons').every(x=>x.language==='ja-JP')).toBeTruthy();
+ });
+});
