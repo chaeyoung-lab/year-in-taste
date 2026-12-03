@@ -57,3 +57,6 @@
 - Twitch 开发者应用须为 Confidential，Cloudflare Pages Production Secrets：`IGDB_CLIENT_ID` 与 `IGDB_CLIENT_SECRET`。后端 `/api/igdb` 通过 client_credentials 取得 app access token，在当前运行实例缓存并自动按有效期更新；不需要用户 Twitch 登录。
 - 固定上游主机、拒绝重定向、过滤查询语法字符、参数及图片限制、实例内请求节流。此节流不是全局限流；公开推广前仍需配置全站限流。
 - CI 使用模拟 OAuth 和 IGDB 返回值；实际凭证及公网部署需验证。IGDB 非商业使用遵守 Twitch Developer Service Agreement，注意封面权利。
+
+### v0.5.3 — Search-first editor
+- 搜索作为主操作，手动添加保留；删除批量文本导入入口及解析逻辑（现有奖项、排行榜与 JSON 备份仍兼容）。电影、剧集、游戏支持停止输入约 500ms 自动搜索及手动提交；切换查询或关闭窗口时取消旧请求。移动端搜索使用全屏对话框，排行榜各项搜索入口独立排版。音乐、书籍、自定义在数据库接入前保留手动添加。
