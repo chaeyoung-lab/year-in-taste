@@ -197,3 +197,22 @@ test('full reset in another tab blocks stale draft overwrite',async({page,contex
  await ready(page);await page.locator('#name').fill('Private');await saved(page);const other=await context.newPage();await ready(other);await expect(other.locator('#name')).toHaveValue('Private');
  await page.locator('#storage-panel summary').click();const accept=d=>d.accept();page.on('dialog',accept);await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('我的年度最佳');page.off('dialog',accept);await expect(other.locator('#saved')).toContainText('存在冲突');await other.locator('#name').fill('Stale');await other.close();await page.reload();await expect(page.locator('#name')).toHaveValue('我的年度最佳');
 });
+
+test.describe('English system language',()=>{
+ test.use({locale:'en-US'});
+ test('localizes menus, search and new awards without translating existing content',async({page})=>{
+  await ready(page);await expect(page.locator('html')).toHaveAttribute('lang','en');await expect(page.locator('.hero-copy h2')).toHaveText('My Year in Review');await expect(page.locator('#name')).toHaveValue('My Year in Review');
+  await page.locator('#name').fill('我的私人标题');await page.locator('[data-media-category="music"]').click();await expect(page.locator('#media-subtype option').nth(1)).toHaveText('Album of the Year');await page.locator('#media-subtype').selectOption('1');await page.locator('#media-manual').click();await expect(page.locator('.award').last().getByPlaceholder('Award name',{exact:true})).toHaveValue('Album of the Year');await expect(page.locator('.award').last().getByPlaceholder('Work / Person',{exact:true})).toBeVisible();
+  await expect(page.locator('#saved')).toContainText('Saved locally');await page.locator('#settings-open').click();await page.locator('#language-select').selectOption('ja');await page.locator('#language-apply').click();await expect(page.locator('html')).toHaveAttribute('lang','ja');await expect(page.locator('.hero-copy h2')).toHaveText('私の年間ベスト');await expect(page.locator('#name')).toHaveValue('我的私人标题');await expect(page.locator('.award').last().getByPlaceholder('賞の名前',{exact:true})).toHaveValue('Album of the Year');
+ });
+});
+test.describe('Japanese system language',()=>{
+ test.use({locale:'ja-JP'});
+ test('Japanese category and search error, system dark follows live and poster colors stay fixed',async({page})=>{
+  await page.emulateMedia({colorScheme:'light'});await ready(page);await expect(page.locator('html')).toHaveAttribute('lang','ja');await expect(page.locator('html')).toHaveAttribute('data-appearance','light');
+  const before=await page.evaluate(async()=>{const p=pages();return (await makeCanvas(p[0],0,p.length)).toDataURL()});
+  await page.emulateMedia({colorScheme:'dark'});await expect(page.locator('html')).toHaveAttribute('data-appearance','dark');const after=await page.evaluate(async()=>{const p=pages();return (await makeCanvas(p[0],0,p.length)).toDataURL()});expect(after).toBe(before);
+  await page.locator('#settings-open').click();await page.locator('#appearance-select').selectOption('light');await expect(page.locator('html')).toHaveAttribute('data-appearance','light');await page.locator('#settings-close').click();await page.reload();await expect(page.locator('html')).toHaveAttribute('data-appearance','light');
+  await page.locator('[data-media-category="book"]').click();await expect(page.locator('#media-subtype option').nth(2)).toHaveText('年間ベスト作家');await page.locator('#media-subtype').selectOption('2');await page.route('**/api/openlibrary?*',route=>route.fulfill({status:503,json:{error:'not_configured'}}));await page.locator('#media-search').click();await expect(page.locator('#searchkind')).toHaveValue('author');await page.locator('#searchquery').fill('Tolkien');await page.locator('#searchsubmit').click();await expect(page.locator('#searchstatus')).toContainText('検索サービスが未設定です。');
+ });
+});

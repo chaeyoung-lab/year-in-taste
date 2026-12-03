@@ -93,3 +93,7 @@
 - 视频缓存最长 7 天，在打开应用或恢复视频时清理，不依赖后台任务；单个视频仍限制 40 MiB。清理不删除用户已下载到相册或文件的副本。
 - IndexedDB 保存成功后，当前+前一版本序列化超过约 1.8 MB 时 LocalStorage 不再重复保存前一版本；IDB 仍保留恢复记录，异常时保留原有备用机制。清理恢复备份不删除当前已保存年鉴；其他标签页最近的未保存日志保留。全部清除需两次确认，以无个人内容的空白修订标记防止旧标签页覆盖。数据库不可用时拒绝清理，避免误删仅有副本；提示先备份。
 - CI 新增容量、过期、清理、跨标签页、旧稿保护测试。仍需实际手机存储和部署验收。浏览器实际容量及回收由系统管理。
+
+## v0.6.3 — Languages & appearance
+- Simplified Chinese, English and Japanese UI; initial locale follows browser (unsupported languages fall back to English), manual language setting applies after safe save/reload. Static menus, form labels, generated UI statuses, preset names and new/default poster text localized through a bundled dictionary. Existing user-entered and imported content remains unchanged, including old award labels. Search results retain provider-supplied language; no machine translation. Fixed English editorial brand text remains unchanged. Preferences stored separately from draft data.
+- Settings gear with System/Light/Dark appearance. System appearance tracks live prefers-color-scheme changes; independent of canvas themes/export colors. Dark UI uses separate surface colors. Test default locale pinned to zh-CN; added English/Japanese and color-scheme browser cases. Visual review and production verification pending.
