@@ -89,3 +89,25 @@ test('Top N editing, ordering, shrink confirmation, reload and PNG',async({page}
  const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(png.readUInt32BE(16)).toBe(1080);
  await edit(page);const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0].ranking).toHaveLength(9);expect(json.awards[0].ranking[0].title).toBe('Third');
 });
+
+test('five default categories, manual entry and custom labels',async({page})=>{
+ await ready(page);await expect(page.locator('[data-media-category]')).toHaveCount(6);
+ await page.locator('[data-media-category="series"]').click();await page.locator('#media-subtype').selectOption('1');await page.locator('#media-manual').click();
+ const a=page.locator('.award').last();await expect(a.getByLabel('作品分类')).toHaveValue('series');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度季度');
+ await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Custom season');await a.getByPlaceholder('奖项名称',{exact:true}).fill('我的自由奖项');await saved(page);
+ await page.reload();await expect(a.getByLabel('作品分类')).toHaveValue('series');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('我的自由奖项');
+});
+test('batch paste previews limits, appends, and persists ranking',async({page})=>{
+ await ready(page);await addAward(page,'Existing');await page.locator('[data-media-category="game"]').click();await page.locator('#media-batch').click();
+ await expect(page.locator('#batchcategory')).toHaveValue('game');await page.locator('#batchtext').fill(Array.from({length:11},(_,i)=>'Game '+i).join('\n'));await expect(page.locator('#batchapply')).toBeDisabled();
+ await page.locator('#batchtext').fill('1. First | Studio A\n2、Second\n3. Third\n4. Fourth');
+ await expect(page.locator('#batchpreview div')).toHaveCount(4);await expect(page.locator('#batchstatus')).toContainText('新增 1 个奖项');await page.locator('#batchapply').click();await saved(page);
+ await expect(page.locator('.award')).toHaveCount(2);const a=page.locator('.award').last();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('First');await expect(a.getByLabel('榜单类型')).toHaveValue('4');await expect(a.getByPlaceholder('第 4 名作品 / 人物',{exact:true})).toHaveValue('Fourth');
+ const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0].title).toBe('Existing');expect(json.awards[1].category).toBe('game');expect(json.awards[1].ranking).toHaveLength(3);
+ await page.reload();await expect(page.locator('.award')).toHaveCount(2);
+});
+test('batch individual items and cancellation',async({page})=>{
+ await ready(page);await page.locator('#batchopen').click();await page.locator('#batchcategory').selectOption('book');await page.locator('#batchmode').selectOption('individual');await page.locator('#batchtext').fill('A | Author A\nB | Author B');await page.locator('#batchclose').click();await expect(page.locator('.award')).toHaveCount(0);
+ await page.locator('#batchopen').click();await page.locator('#batchcategory').selectOption('book');await page.locator('#batchmode').selectOption('individual');await page.locator('#batchtext').fill('A | Author A\nB | Author B');await page.locator('#batchapply').click();await saved(page);await expect(page.locator('.award')).toHaveCount(2);
+ const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards.map(a=>[a.category,a.title,a.by])).toEqual([['book','A','Author A'],['book','B','Author B']]);
+});
