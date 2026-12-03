@@ -150,3 +150,8 @@ test('IGDB game search and editable offline fallback',async({page})=>{
  await page.locator('#media-subtype').selectOption('2');await page.locator('#media-search').click();await expect(page.locator('#searchkind')).toHaveValue('author');await page.locator('#searchquery').fill('Tolkien');await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await page.locator('#searchapply').click();await saved(page);
  let j=JSON.parse((await download(page,'#backup')).toString());expect(j.awards.map(a=>a.media.kind)).toEqual(['book','author']);expect(j.awards[0].media.source).toBe('openlibrary');
  });
+
+ test('music recording variants can be expanded and selected',async({page})=>{
+ await ready(page);let picked;await page.route('**/api/musicbrainz?*',route=>{let u=new URL(route.request().url());const x={id:'first',title:'Self Control',creator:'Laura Branigan',year:1984,poster:null},y={...x,id:'second',year:1993};if(u.searchParams.get('op')==='detail'){picked=u.searchParams.get('id');return route.fulfill({json:{item:y,posters:[]}})}return route.fulfill({json:{items:[{...x,versions:[y]}]}})});
+ await page.locator('[data-media-category="music"]').click();await page.locator('#media-search').click();await page.locator('#searchquery').fill('Self Control / Laura Branigan');await page.locator('#searchsubmit').click();await page.locator('.search-versions summary').click();await page.locator('.search-versions .search-result').click();await expect(page.locator('#searchcreator')).toContainText('1993');expect(picked).toBe('second');
+ });
