@@ -1,5 +1,9 @@
 // Run: node tests/regression.cjs
 const fs=require('node:fs');
+
+// Load the pure ES module using data URLs to keep Node tests compatible with Pages' ESM functions.
+const musicRankingUrl='data:text/javascript;base64,'+Buffer.from(fs.readFileSync('functions/lib/music-ranking.js','utf8')).toString('base64');
+const musicAdapterSource=()=>fs.readFileSync('functions/api/musicbrainz.js','utf8').replace("'../lib/music-ranking.js'",JSON.stringify(musicRankingUrl));
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const html=fs.readFileSync('index.html','utf8');
@@ -113,7 +117,7 @@ test('IGDB OAuth, cache, alias fallback, normalization, safe images and errors',
  });
 
  test('MusicBrainz search and detail, artist and album types, safe cover redirect',async()=>{
- const src=fs.readFileSync('functions/api/musicbrainz.js','utf8');const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+ const src=musicAdapterSource();const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
  const id='12345678-1234-1234-1234-123456789abc',call=q=>onRequestGet({request:new Request('https://example.test/api/musicbrainz?'+q)}),orig=global.fetch,calls=[];
  const album={id,title:'Diamond Life','first-release-date':'1984-01-01','artist-credit':[{name:'Sade'}]},song={id,title:'Self Control','first-release-date':'1984','artist-credit':[{name:'Laura Branigan'}],releases:[{id,'release-group':{id}}]},artist={id,name:'Sade',type:'Group','life-span':{begin:'1982'}};
  global.fetch=async(url,o)=>{let u=new URL(url);calls.push([u,o]);if(u.hostname==='coverartarchive.org')return new Response(null,{status:307,headers:{location:'https://archive.org/download/test/a.jpg'}});if(u.hostname==='archive.org')return new Response(new Uint8Array([1,2,3]),{headers:{'content-type':'image/jpeg'}});const entity=u.pathname.split('/')[3],detail=u.pathname.endsWith(id),x=entity==='artist'?artist:entity==='recording'?song:album;return Response.json(detail?x:{[entity+'s']:[x]})};
@@ -148,7 +152,7 @@ test('IGDB OAuth, cache, alias fallback, normalization, safe images and errors',
  }finally{if(old)Object.defineProperty(globalThis,'caches',old);else delete globalThis.caches}
  });
  test('MusicBrainz explicit artist search and recording variants remain selectable',async()=>{
- const src=fs.readFileSync('functions/api/musicbrainz.js','utf8');const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// grouping test').toString('base64'));
+ const src=musicAdapterSource();const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// grouping test').toString('base64'));
  const orig=global.fetch;let query;const id=n=>'12345678-1234-1234-1234-123456789ab'+n;
  global.fetch=async(url)=>{query=new URL(url).searchParams.get('query');return Response.json({recordings:[{id:id(1),title:'Self Control','artist-credit':[{name:'Laura Branigan'}],'first-release-date':'1993'},{id:id(2),title:'Self Control','artist-credit':[{name:'Laura Branigan'}],'first-release-date':'1984'},{id:id(3),title:'Self Control','artist-credit':[{name:'Other'}],'first-release-date':'1983'}]})};
  try{const res=await onRequestGet({request:new Request('https://example.test/api/musicbrainz?'+new URLSearchParams({q:'Self Control / Laura Branigan',kind:'song'}))});let j=await res.json();assert(query.includes('AND artistname:(Laura Branigan)'));assert.equal(j.items.length,2);assert.equal(j.items[0].year,1984);assert.equal(j.items[0].versions[0].id,id(1));assert.equal(j.items[1].creator,'Other')}finally{global.fetch=orig}
@@ -190,4 +194,28 @@ test('TMDB cache keys distinguish locale, series id and season number',async()=>
  const key=q=>keyFor(new Request('https://example.test/api/tmdb?'+q))?.url;
  const base='op=season_detail&type=series&id=60574&seasonNumber=3&language=ja-JP';
  assert(key(base));assert.notEqual(key(base),key(base.replace('ja-JP','en-US')));assert.notEqual(key(base),key(base.replace('seasonNumber=3','seasonNumber=4')));assert.notEqual(key(base),key(base.replace('60574','42')));assert(key('op=seasons&type=series&id=60574&language=ja-JP'));assert.notEqual(key('op=search&type=series&q=Peaky&language=ja-JP'),key('op=search&type=series&q=Peaky&language=en-US'));
+});
+
+test('Music ranking: deterministic grouping, explicit artist, official releases, conservative qualifiers',async()=>{
+ const {baseTitle,groupedResults}=await import(musicRankingUrl);
+ const id=n=>'12345678-1234-1234-1234-'+String(n).padStart(12,'0');
+ const row=(n,artist,title,year,groups=0,disambiguation='')=>({id:id(n),title,'first-release-date':String(year),'artist-credit':[{name:artist,artist:{id:id(1000+['Sade','Other','Tribute Band','Nine Inch Nails','Johnny Cash'].indexOf(artist)),name:artist}}],disambiguation,score:100,releases:Array.from({length:groups},(_,i)=>({id:id(n*100+i),status:'Official',date:String(year),'release-group':{id:id(50000+n*100+i),'primary-type':'Album','secondary-types':[]}}))});
+ assert.equal(baseTitle('Smooth Operator (Live)'),'smooth operator');
+ assert.equal(baseTitle('Smooth Operator - Remastered 2011'),'smooth operator');
+ assert.equal(baseTitle('Smooth Operator (Radio Edit)'),'smooth operator');
+ assert.equal(baseTitle('Song (Part II)'),'song (part ii)');
+ assert.equal(baseTitle('Hurt (Instrumental)'),'hurt');
+ const noise=Array.from({length:40},(_,i)=>({...row(200+i,'Other','Smooth Operator',2000+i,0),'artist-credit':[{name:'Other '+i,artist:{id:id(900+i)}}]}));
+ const original=row(1,'Sade','Smooth Operator',1984,6),live=row(2,'Sade','Smooth Operator (Live)',1983,1),remix=row(3,'Sade','Smooth Operator (Radio Edit)',1985,1),tribute=row(4,'Tribute Band','Smooth Operator',1980,12,'karaoke');
+ const candidates=[...noise,tribute,live,remix,original,original];
+ const results=groupedResults(candidates,'song','Smooth Operator');assert.equal(results[0].creator,'Sade');assert.equal(results[0].id,original.id);assert.equal(results[0].versions.length,2);assert.equal(results[0].posters.length,3);
+ assert.deepEqual(groupedResults([...candidates].reverse(),'song','Smooth Operator'),results);
+ assert.equal(groupedResults(candidates,'song','Smooth Operator','Tribute Band')[0].creator,'Tribute Band');
+ const hurt=groupedResults([row(7,'Johnny Cash','Hurt',2002,5),row(8,'Nine Inch Nails','Hurt',1994,3),row(9,'Other','Hurt',1992,1)],'song','Hurt');
+ assert(hurt.slice(0,3).some(x=>x.creator==='Johnny Cash'));assert(hurt.slice(0,3).some(x=>x.creator==='Nine Inch Nails'));assert.equal(hurt.length,3);
+});
+test('Music search recall: phrase boost, limit 100, exact artist constraint and no compilation exclusion',async()=>{
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(musicAdapterSource()+'\n// recall test').toString('base64'));
+ const old=global.fetch;let url;global.fetch=async u=>{url=new URL(u);return Response.json({recordings:[]})};
+ try{const res=await onRequestGet({request:new Request('https://example.test/api/musicbrainz?'+new URLSearchParams({kind:'song',q:'Smooth Operator / Sade'}))});assert.equal(res.status,200);assert.equal(url.searchParams.get('limit'),'100');assert.equal(url.searchParams.get('query'),'(recording:"Smooth Operator"^4 OR recording:(Smooth Operator)) AND artistname:(Sade)');assert(!url.searchParams.get('query').includes('NOT secondarytype'))}finally{global.fetch=old}
 });
