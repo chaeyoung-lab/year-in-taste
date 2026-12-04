@@ -306,3 +306,13 @@ Mobile layout and native image sharing depend on browser support. Real iOS Safar
 
 - This phase establishes measurement only; it does not change the production ranking, cache, UI or version number. Actual results must be collected before algorithm tuning. The live benchmark runs on relevant pull-request changes and can also be manually dispatched after merging. Network failures are reported, not silently converted to ranking misses.
   本阶段只建立测量机制，不修改正式站排序、缓存、界面或版本号。收集实际结果后再调优算法。评测在相关 PR 变更时运行，合并后也可手动触发。网络故障单独报告，不静默转换为排序未命中。
+
+### Observed baseline — 2026-12-04 / 实测基线
+
+The first production benchmark ([Actions run 47335698969](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47335698969)) completed 12 of 16 queries successfully; four returned HTTP 429. Among 14 targets in successful queries, Hit@1 was 64.29%, Hit@3 78.57%, Hit@15 85.71%; end-to-end Hit@3 across all 18 targets was 61.11%. All 14 sampled thumbnail checks succeeded. Successful-query p50/p95 latency was 1080/2077 ms. Two repeated requests were cache hits (21 and 47 ms). These figures describe one run, not a sustained service-level guarantee. The 429 source is not established by these logs.
+首轮正式站评测中 16 个查询成功 12 个，4 个返回 HTTP 429。成功查询的 14 个目标中，Hit@1 为 64.29%，Hit@3 为 78.57%，Hit@15 为 85.71%；全部 18 个目标的端到端 Hit@3 为 61.11%。14 个抽样缩略图均可用。成功请求 p50/p95 为 1080/2077 ms；两个重复请求命中缓存，耗时 21 和 47 ms。这是单轮结果而非长期服务保证，日志不足以确认 429 来源。
+
+### Candidate experiment / 候选算法实验
+
+The next experiment compares the v0.6.6 ranker with a wider popularity reranker on identical raw rows, then compares a one-request recall variant using optional exact-title and official release / primary release-type boosts. Albums additionally sample public release-group listener counts. Up to 100 recording/release-group IDs per popularity batch, up to two batches per query during offline evaluation; this is not a production request budget. Raw MusicBrainz rows and public ListenBrainz counts are retained in a 14-day artifact. The experiment calls upstream services directly, so latency and rate limits are not directly comparable to the deployed endpoint. Metrics compare only paired successful queries and report provider statuses separately. Production code and version remain unchanged until actual evidence supports a change.
+下一轮实验对同一批原始数据比较 v0.6.6 与更广范围热度重排，再比较使用可选精确标题及正式发行/主要发行类型加权的单请求召回变体。专辑额外抽取公开发行组独立听众数。离线评测每批最多 100 个录音或发行组 ID，每个查询最多两批；这不是生产请求预算。原始 MusicBrainz 数据及公开 ListenBrainz 计数保留在 14 天有效的工作流产物中。实验直接请求上游，响应时间与限流不可直接等同于正式站；仅对成对成功查询比较命中率，并单独报告上游状态。实际数据支持变更前不修改生产代码或版本号。
