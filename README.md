@@ -10,8 +10,8 @@ Personal annual rankings and poster editor. No account required. Drafts and imag
 
 - Production / 正式站：[Cloudflare Pages](https://year-in-taste.pages.dev/)
 - Static fallback / 纯静态备用站：[GitHub Pages](https://chaeyoung-lab.github.io/year-in-taste/)
-- This README documents development through v0.6.5; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
-  本文档记录至 v0.6.5；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
+- This README documents development through v0.6.5.1; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
+  本文档记录至 v0.6.5.1；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
 
 
 ## Deployment / 部署
@@ -245,3 +245,17 @@ Mobile layout and native image sharing depend on browser support. Real iOS Safar
 
 - No new provider, secret, storage schema or migration. Added offline synthetic ranking and browser regressions; these test behavior, not actual search quality. The live MusicBrainz recording response for Smooth Operator was inaccessible from the development session. Real provider snapshots, Hit@3, response times, cover availability and production Pages module bundling still require verification. ListenBrainz is deliberately deferred to v0.6.6.
   无新增数据源、Secret、存储 Schema 或迁移。新增离线模拟排序及浏览器回归用例；这些仅验证行为，不证明真实搜索质量。当前开发会话无法读取 Smooth Operator 的 MusicBrainz 实时录音返回。实际数据源快照、Hit@3、响应时间、封面成功率及 Pages 正式环境模块打包仍需验收。ListenBrainz 明确延后至 v0.6.6。
+
+## v0.6.5.1 — Draft consistency & localization / 数据一致性与国际化
+
+- Stable `awardType` and `labelMode` distinguish system award presets from user-edited labels, with `nameMode` for the default yearbook title. Presets localize on load; user-edited titles, works, creators, reasons, covers and rankings remain unchanged. Schema 2 remains compatible. Legacy drafts migrate in memory only; exact known label/English-title pairs are treated as presets (including the old generic TOP PICKS label when a media category is known). Recognized default yearbook names without an explicit mode are treated as presets; ambiguous or customized award labels are retained. Prior text is not rewritten in the stored record until a subsequent save. Back up JSON before downgrading; older versions may discard new optional fields.
+  稳定的 `awardType`、`labelMode` 区分系统预设与自定义奖项，`nameMode` 区分默认年鉴标题。载入时本地化预设，用户修改的名称、作品、作者、理由、封面及排名保持原样。继续兼容 Schema 2。旧稿仅在内存中转换：明确匹配已知名称及英文标题的奖项视为预设（包括已有分类的旧版通用 TOP PICKS）；未标记模式的已知默认年鉴名称视为预设；不明确或自定义奖项保留。下次保存前不重写原存储记录。降级前请备份 JSON，旧版本可能丢弃新增可选字段。
+
+- Category and award type are linked. Changing either preserves user text and covers, but detaches previous provider identity to avoid attributing an old work to a new type. Customized names remain until explicitly reset. Music/book search follows the selected award type; directors, actors and game characters are manual-only until suitable person/character lookup exists. Season awards require a season choice. Newly created demo awards have correct categories.
+  分类与奖项类型联动。切换时保留用户文字及封面，解除旧来源标识，避免跨类型误关联。自定义名称保留至主动恢复预设。音乐与书籍按选定奖项类型搜索；导演、演员及游戏角色暂仅支持手动填写，待接入对应检索。年度季度必须选择具体季度。新示例奖项使用正确分类。
+
+- Language changes retain the current tab, preview page, category selection and expanded awards when the same saved revision can be restored; sessionStorage is optional. Configured ranking slots remain editable, while blank slots are omitted from rendered ranking cards and copied text, retaining actual rank numbers; incomplete rankings do not claim a complete Top N. Shared canvas layout improvements are planned separately. Main-cover upload ignores removed/replaced awards after asynchronous processing.
+  切换语言时若可恢复同一已保存版本，则恢复当前页签、预览页、分类选择及展开状态；sessionStorage 为可选机制。编辑器保留设定名次，海报和复制文案不输出空白名次并保留原排名编号；未完成榜单不标为完整 Top N。共享 Canvas 排版将在后续版本优化。主封面异步上传完成时忽略已删除或替换的奖项。
+
+- Added migration, category/type changes, locale round-trip, view state and rank-gap tests. Actual mobile behavior, older-draft migration and export visuals still require production acceptance. No additional API, secret or new storage database is required.
+  新增迁移、分类与类型变化、多语言往返、页面状态及名次空缺测试。真实移动设备、旧稿转换及导出视觉仍需部署后验收。无需新增 API、Secret 或存储数据库。

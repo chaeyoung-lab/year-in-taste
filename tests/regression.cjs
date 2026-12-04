@@ -219,3 +219,23 @@ test('Music search recall: phrase boost, limit 100, exact artist constraint and 
  const old=global.fetch;let url;global.fetch=async u=>{url=new URL(u);return Response.json({recordings:[]})};
  try{const res=await onRequestGet({request:new Request('https://example.test/api/musicbrainz?'+new URLSearchParams({kind:'song',q:'Smooth Operator / Sade'}))});assert.equal(res.status,200);assert.equal(url.searchParams.get('limit'),'100');assert.equal(url.searchParams.get('query'),'(recording:"Smooth Operator"^4 OR recording:(Smooth Operator)) AND artistname:(Sade)');assert(!url.searchParams.get('query').includes('NOT secondarytype'))}finally{global.fetch=old}
 });
+
+test('Stable award identity: legacy preset recognition across locales, custom text and rank data survive migration',()=>{
+ const dictionary=JSON.parse(js.match(/const UI_COPY=(\{[^\n]+\});/)[1]);
+ const load=locale=>new Function('UI_LOCALE','UI_COPY',model+'return {clean,blank,changeAwardCategory,changeAwardType,setPreset,activeRankItems,rankingLabel,searchableAward,demo}')(locale,dictionary);
+ const zh=load('zh'),ja=load('ja'),en=load('en'),cover='data:image/png;base64,YQ==';
+ const legacy={schemaVersion:2,name:'我的年度最佳',awards:[
+  {category:'series',label:'年度排行榜',en:'TOP PICKS',title:'浴血黑帮 · 第6季',by:'史蒂文·奈特 · 2022',cover,note:'原文',media:{source:'tmdb',sourceId:'60574',kind:'season',seasonNumber:6},ranking:[{title:'',by:''},{title:'Another season',by:'2020',cover,media:{source:'tmdb',sourceId:'42',kind:'season',seasonNumber:1}}]},
+  {category:'music',label:'Album of the Year',en:'ALBUM OF THE YEAR',title:'Diamond Life'},
+  {category:'game',label:'我的私有名称',en:'GAME OF THE YEAR',title:'Game',note:'理由'},
+  {category:'movie',label:'年度电影',en:'FILM OF THE YEAR',labelMode:'custom',title:'Custom label that equals a preset'}
+ ]};
+ let a=zh.clean(legacy);assert.equal(a.nameMode,'preset');assert.equal(a.awards[0].awardType,'season');assert.equal(a.awards[0].label,'年度季度');assert.equal(a.awards[1].awardType,'album');assert.equal(a.awards[1].label,'年度专辑');assert.equal(a.awards[2].labelMode,'custom');
+ let b=ja.clean(JSON.parse(JSON.stringify(a)));assert.equal(b.name,'私の年間ベスト');assert.equal(b.awards[0].label,'年間ベストシーズン');assert.equal(b.awards[1].label,'年間ベストアルバム');assert.equal(b.awards[2].label,'我的私有名称');assert.equal(b.awards[3].label,'年度电影');assert.equal(b.awards[0].title,legacy.awards[0].title);assert.equal(b.awards[0].cover,cover);assert.equal(b.awards[0].note,'原文');assert.equal(b.awards[0].media.seasonNumber,6);assert.equal(b.awards[0].ranking[1].media.seasonNumber,1);
+ assert.deepEqual(ja.activeRankItems(b.awards[0]).map(r=>r.rank),[1,3]);assert.equal(ja.rankingLabel(b.awards[0]),'ランキング');assert.equal(b.awards[0].ranking.length,2);
+ let c=en.clean(b);assert.equal(c.awards[0].label,'Season of the Year');assert.equal(c.awards[1].label,'Album of the Year');assert.equal(c.awards[2].label,'我的私有名称');assert.equal(en.clean({name:'我的年度最佳',nameMode:'custom',awards:[]}).name,'我的年度最佳');
+ const stale=en.clean({name:'v5',nameMode:'preset',awards:[{category:'movie',awardType:'film',labelMode:'preset',label:'My edited award',en:'FILM OF THE YEAR',title:'Keep me'}]});assert.equal(stale.name,'v5');assert.equal(stale.nameMode,'custom');assert.equal(stale.awards[0].label,'My edited award');assert.equal(stale.awards[0].labelMode,'custom');
+ assert(en.changeAwardCategory(c.awards[0],'movie'));assert.equal(c.awards[0].label,'Film of the Year');assert.equal(c.awards[0].media,null);assert(!c.awards[0].ranking[1].media);assert.equal(c.awards[0].cover,cover);assert.equal(c.awards[0].title,legacy.awards[0].title);assert.equal(c.awards[0].ranking[1].cover,cover);
+ assert(en.changeAwardCategory(c.awards[2],'music'));assert.equal(c.awards[2].label,'我的私有名称');assert(en.changeAwardType(c.awards[2],'album'));assert.equal(c.awards[2].label,'我的私有名称');assert(en.changeAwardType(c.awards[2],'album',true));assert.equal(c.awards[2].label,'Album of the Year');
+ assert(!en.searchableAward('movie','actor'));assert(!en.searchableAward('movie','director'));assert(!en.searchableAward('game','character'));assert(en.searchableAward('series','season'));assert.deepEqual(en.demo().awards.slice(0,3).map(a=>a.category),['movie','music','game']);
+});
