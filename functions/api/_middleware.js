@@ -30,7 +30,7 @@ export async function onRequest(context){
  if(key&&cache){try{const hit=await cache.match(key);if(hit&&eligible(hit))return marked(hit,'HIT')}catch(e){/* degrade to upstream */}}
  // Unknown cache parameters still count toward the miss budget. No persistent IP logging.
  const ip=context.request.headers.get('CF-Connecting-IP');
- if(op!=='image'&&!throttle(ip,provider))return new Response(JSON.stringify({error:'rate_limited'}),{status:429,headers:{'content-type':'application/json','cache-control':'no-store','retry-after':'1'}});
+ if(op!=='image'&&!throttle(ip,provider))return new Response(JSON.stringify({error:'rate_limited',rateLimitSource:'site_miss_budget',retryAfter:1}),{status:429,headers:{'content-type':'application/json','cache-control':'no-store','retry-after':'1'}});
  const response=await context.next();
  if(key&&cache&&eligible(response)){try{await cache.put(key,response.clone())}catch(e){/* caching is optional */}}
  return key?marked(response,'MISS'):response

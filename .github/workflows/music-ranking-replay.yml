@@ -1,0 +1,39 @@
+name: Offline music ranking replay
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Completed live comparison run ID
+        required: true
+        default: '47337273477'
+  pull_request:
+    paths:
+      - 'tests/music-ranking-replay.mjs'
+      - '.github/workflows/music-ranking-replay.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Replay self-test
+        run: node tests/music-ranking-replay.mjs --self-test
+      - uses: actions/download-artifact@v4
+        with:
+          name: music-ranking-comparison
+          path: captured
+          run-id: ${{ inputs.source_run || '47337273477' }}
+          github-token: ${{ github.token }}
+      - name: Evaluate captured upstream rows
+        run: node tests/music-ranking-replay.mjs captured/music-ranking-comparison.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-ranking-replay
+          path: music-ranking-replay.json
+          retention-days: 14
