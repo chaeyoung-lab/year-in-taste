@@ -303,3 +303,26 @@ test('Song adapter uses public popularity batch and survives upstream failure',a
  const d=await fallback({request:new Request('https://example.test/api/musicbrainz?q=Hurt')});assert.equal(d.status,200);assert.equal((await d.json()).items[0].creator,'Unknown')
  }finally{global.fetch=orig}
 });
+
+test('MusicBrainz distinguishes upstream overload and local cooldown, retries only short explicit Retry-After',async()=>{
+ const load=async label=>(await import('data:text/javascript;base64,'+Buffer.from(musicAdapterSource()+'\n// '+label).toString('base64'))).onRequestGet;
+ const call=(handler,q)=>handler({request:new Request('https://example.test/api/musicbrainz?'+new URLSearchParams({kind:'artist',q}))});
+ const original=global.fetch;
+ try{
+  const handler=await load('rate limit diagnostics');let calls=0;
+  global.fetch=async()=>{calls++;return new Response('',{status:503,headers:{'Retry-After':'20'}})};
+  const a=await call(handler,'Sade');assert.equal(a.status,429);assert.equal(a.headers.get('Retry-After'),'20');assert.equal(a.headers.get('Cache-Control'),'no-store');assert.deepEqual(await a.json(),{error:'rate_limited',rateLimitSource:'musicbrainz_upstream',upstreamStatus:503,retryAfter:20});
+  const b=await call(handler,'Radiohead');assert.equal(b.status,429);assert.equal((await b.json()).rateLimitSource,'musicbrainz_cooldown');assert.equal(calls,1);
+  const retry=await load('short retry');calls=0;
+  global.fetch=async()=>{calls++;return calls===1?new Response('',{status:429,headers:{'Retry-After':'1'}}):Response.json({artists:[]})};
+  const c=await call(retry,'Sade');assert.equal(c.status,200);assert.equal(calls,2);assert.deepEqual(await c.json(),{items:[]});
+  const absent=await load('no explicit retry');calls=0;
+  global.fetch=async()=>{calls++;return new Response('',{status:503})};
+  const d=await call(absent,'Sade');assert.equal(d.status,429);assert.equal((await d.json()).rateLimitSource,'musicbrainz_upstream');assert.equal(calls,1);
+ }finally{global.fetch=original}
+});
+test('Middleware identifies site-side rate limit and bypasses upstream',async()=>{
+ const src=fs.readFileSync('functions/api/_middleware.js','utf8');const {onRequest}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// rate limit source').toString('base64'));
+ let calls=0;const context={request:new Request('https://example.test/api/musicbrainz?q=rate-limit-test&unexpected=1',{headers:{'CF-Connecting-IP':'192.0.2.1'}}),next:async()=>{calls++;return new Response('{}',{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})}};
+ let last;for(let i=0;i<13;i++)last=await onRequest(context);assert.equal(last.status,429);assert.equal(last.headers.get('Retry-After'),'1');assert.deepEqual(await last.json(),{error:'rate_limited',rateLimitSource:'site_miss_budget',retryAfter:1});assert.equal(calls,12);
+});
