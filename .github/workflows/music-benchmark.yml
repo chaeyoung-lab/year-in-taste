@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'tests/music-search-benchmark.mjs'
+      - 'tests/music-ranking-candidate.mjs'
+      - 'tests/music-ranking-comparison.mjs'
       - 'tests/fixtures/music-search-benchmark.json'
       - '.github/workflows/music-benchmark.yml'
 permissions:
@@ -30,5 +32,26 @@ jobs:
         with:
           name: music-search-benchmark
           path: music-search-benchmark-result.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  ranking-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Candidate self-test
+        run: node tests/music-ranking-comparison.mjs --self-test
+      - name: Compare live upstream ranking variants
+        run: node tests/music-ranking-comparison.mjs
+      - name: Upload paired comparison and raw rows
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: music-ranking-comparison
+          path: music-ranking-comparison.json
           if-no-files-found: warn
           retention-days: 14
