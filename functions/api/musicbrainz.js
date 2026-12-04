@@ -1,7 +1,9 @@
 import {uuid,covers,normalize,groupedResults} from '../lib/music-ranking.js';
+import {createPopularityClient} from '../lib/listenbrainz.js';
+const popularity=createPopularityClient();
 // Public, read-only MusicBrainz + Cover Art Archive adapter.
 const ROOT='https://musicbrainz.org/ws/2/', CAA='https://coverartarchive.org/';
-const UA='YearInTaste/0.6.5 (https://github.com/chaeyoung-lab/year-in-taste)';
+const UA='YearInTaste/0.6.6 (https://github.com/chaeyoung-lab/year-in-taste)';
 const kinds={song:'recording',album:'release-group',artist:'artist'};
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':status===200?'public, max-age=300':'no-store','x-content-type-options':'nosniff'}});
 let queue=Promise.resolve(),last=0,pending=0;const cache=new Map();
@@ -44,7 +46,8 @@ export async function onRequestGet({request}){
  if(op==='image')return await image(u.searchParams.get('path'),u.searchParams.get('size'));
  if(op==='search'){const raw=u.searchParams.get('q')||'',parsed=buildQuery(raw,kind);if(!parsed||raw.length>120)return json({error:'invalid_query'},400);
  const data=await mb(kinds[kind],{query:parsed.query,limit:kind==='song'?'100':'15'});const rows=data[kinds[kind]+'s']||[];
- return json({items:groupedResults(rows,kind,parsed.q,parsed.artist)})}
+ let listeners=null;if(kind==='song'){const ids=groupedResults(rows,kind,parsed.q,parsed.artist,'candidates');if(ids.length>1){try{listeners=await popularity(ids)}catch(e){/* Optional signal; preserve baseline search. */}}}
+ return json({items:groupedResults(rows,kind,parsed.q,parsed.artist,listeners)})}
  if(op==='detail'){const id=u.searchParams.get('id');if(!uuid(id))return json({error:'invalid_id'},400);
  const inc=kind==='song'?'artist-credits+releases':kind==='album'?'artist-credits':'aliases';
  const data=await mb(kinds[kind]+'/'+id,{inc});return json({item:normalize(data,kind),posters:covers(data,kind)})}
