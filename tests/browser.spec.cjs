@@ -262,3 +262,37 @@ test('Language round trip preserves content and view while localizing system pre
 test('Category and subtype update preset labels without overwriting customized titles; person awards use manual entry',async({page})=>{
  await ready(page);await page.locator('#addrank').click();const a=page.locator('.award').first();await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Kept work');await a.getByLabel('作品分类').selectOption('series');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度剧集');await a.getByLabel('奖项类型').selectOption('season');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度季度');await a.getByPlaceholder('奖项名称',{exact:true}).fill('自定义名称');await a.getByLabel('作品分类').selectOption('movie');await a.getByLabel('奖项类型').selectOption('actor');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('自定义名称');await expect(a.locator('.award-search')).toHaveCount(0);await expect(a.locator('.rank-search')).toHaveCount(0);await a.getByRole('button',{name:'恢复默认名称'}).click();await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度演员');await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Kept work');await page.locator('[data-media-category="movie"]').click();await page.locator('#media-subtype').selectOption('1');await expect(page.locator('#media-search')).toBeHidden();await page.locator('#media-manual').click();await expect(page.locator('.award').last().getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度导演');
 });
+
+test('Adaptive posters render all six themes, sparse and full rankings, summary covers and long mixed-language text',async({page},testInfo)=>{
+ test.setTimeout(90000);await ready(page);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const result=await page.evaluate(async()=>{
+  const original=state;const originalPage=selected;const samples=[];
+  const cover=(w,h)=>{let c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#13b75c';x.fillRect(0,0,w,h);return c.toDataURL('image/png')};
+  const portrait=cover(300,450),square=cover(400,400),wide=cover(600,300),name='浴血黑帮 第 6 季 / Grand Theft Auto VI / ロングタイトル',note='A long mixed-language note. 这是测试长文排版。日本語の説明。 '.repeat(4);
+  const make=(i)=>({...award('年度奖项 '+i,'ANNUAL AWARD',name,'Creator / 2026',note),cover:[portrait,square,wide,''][i%4],fit:'contain'});
+  const pixel=(c,x,y)=>Array.from(c.getContext('2d').getImageData(Math.floor(x),Math.floor(y),1,1).data).join(',');
+  const verify=(c)=>{if(c.width!==1080||c.height!==1350)throw Error('bad poster dimensions');if(pixel(c,0,0)===pixel(c,36,36))throw Error('missing border')};
+  const capture=(c,name)=>{samples.push({name,data:c.toDataURL('image/png').split(',')[1]})};
+  try{
+   for(const theme of Object.keys(THEMES)){
+    state={...blank(),theme,awards:Array.from({length:8},(_,i)=>make(i))};
+    let p=pages();const summary=await makeCanvas(p[1],1,p.length);verify(summary);const g=posterRows(8,308,1170,330),h=g.height-20;if(pixel(summary,132+Math.min(160,h*.70)/2,g.top+10+h/2)!=='19,183,92,255')throw Error(theme+' missing summary cover');
+    if(theme==='vintage')capture(summary,'summary-eight-vintage');summary.width=1;
+    for(let i=0;i<4;i++){let c=await makeCanvas(p[i+2],i+2,p.length);verify(c);if(theme==='editorial')capture(c,'award-layout-'+i);c.width=1}
+    for(const count of [1,3,5,10]){const a=make(0);resizeRanking(a,10);a.ranking=a.ranking.map((_,i)=>i<count-1?{title:name,by:'Creator / 2026',cover:i%2?square:portrait,fit:'contain'}:{title:'',by:''});state.awards=[a];p=pages();let c=await makeCanvas(p[2],2,p.length);verify(c);if(theme==='terracotta'&&[1,10].includes(count))capture(c,'ranking-'+count);c.width=1}
+    state.awards=[make(0),make(1),make(2)];p=pages();let c=await makeCanvas(p[1],1,p.length);verify(c);if(theme==='night')capture(c,'summary-three-night');c.width=1;
+   }
+   return {themes:Object.keys(THEMES),samples};
+  }finally{state=original;selected=originalPage}
+ });
+ expect(result.themes).toHaveLength(6);expect(errors).toEqual([]);
+ for(const sample of result.samples)await testInfo.attach(sample.name,{body:Buffer.from(sample.data,'base64'),contentType:'image/png'});
+});
+test('Summary preview and downloaded PNG contain identical pixels',async({page})=>{
+ await ready(page);await addAward(page,'浴血黑帮 第 6 季');
+ const cover=Buffer.from(await page.evaluate(()=>{let c=document.createElement('canvas');c.width=120;c.height=180;let x=c.getContext('2d');x.fillStyle='#13b75c';x.fillRect(0,0,120,180);return c.toDataURL('image/png').split(',')[1]}),'base64');
+ await page.locator('.award input[type=file]').setInputFiles({name:'season.png',mimeType:'image/png',buffer:cover});await expect(page.locator('.coverthumb')).toHaveAttribute('src',/^data:image\/jpeg/);await saved(page);
+ await page.evaluate(()=>selectPage(1));await exportTab(page);await page.waitForFunction(()=>!!readyImage&&selected===1);await page.locator('#export-panel .export details').evaluate(e=>e.open=true);
+ const png=await download(page,'#png');
+ const equal=await page.evaluate(async base64=>{let im=new Image();im.src='data:image/png;base64,'+base64;await im.decode();let c=document.createElement('canvas');c.width=1080;c.height=1350;c.getContext('2d').drawImage(im,0,0);let a=c.getContext('2d').getImageData(0,0,1080,1350).data,b=document.querySelector('#preview').getContext('2d').getImageData(0,0,1080,1350).data;return a.every((x,i)=>x===b[i])},png.toString('base64'));expect(equal).toBe(true);
+});

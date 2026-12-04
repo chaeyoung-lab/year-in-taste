@@ -10,8 +10,8 @@ Personal annual rankings and poster editor. No account required. Drafts and imag
 
 - Production / 正式站：[Cloudflare Pages](https://year-in-taste.pages.dev/)
 - Static fallback / 纯静态备用站：[GitHub Pages](https://chaeyoung-lab.github.io/year-in-taste/)
-- This README documents development through v0.6.5.1; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
-  本文档记录至 v0.6.5.1；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
+- This README documents development through v0.6.5.2; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
+  本文档记录至 v0.6.5.2；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
 
 
 ## Deployment / 部署
@@ -259,3 +259,17 @@ Mobile layout and native image sharing depend on browser support. Real iOS Safar
 
 - Added migration, category/type changes, locale round-trip, view state and rank-gap tests. Actual mobile behavior, older-draft migration and export visuals still require production acceptance. No additional API, secret or new storage database is required.
   新增迁移、分类与类型变化、多语言往返、页面状态及名次空缺测试。真实移动设备、旧稿转换及导出视觉仍需部署后验收。无需新增 API、Secret 或存储数据库。
+
+## v0.6.5.2 — Adaptive poster layout / 自适应海报排版
+
+- Shared canvas rendering now measures actual text heights, balances image and text groups and adapts to the number of visible ranking entries. Portrait, square, landscape and text-only award layouts retain the user's fit choice. Ranking notes are supported even with ten entries; sparse ranks preserve original numbers. In fixed-size posters, unusually long text may still be shortened with an ellipsis.
+  共享 Canvas 渲染按实际文字高度排列，平衡图文重心，并随有效名次数量调整布局。竖图、方图、横图及纯文字奖项保留用户的封面适配选择。Top 10 也支持奖项理由；空缺名次保留原编号。固定尺寸海报中超长文字仍可能以省略号截断。
+
+- Summary pages adapt row height to the number of awards (up to eight per page), include the leading filled work's cover and corresponding creator, and distinguish the award label from the work title. The summary remains a winner overview rather than a complete ranking export.
+  总榜每页最多八项，随奖项数量自适应行高，展示首个有效作品的封面及对应作者，区分奖项与作品标题。总榜仍为领衔作品概览，不替代完整排行榜海报。
+
+- Word-aware wrapping preserves ordinary Latin words, season/episode number phrases and grapheme clusters where they fit; very long unbroken tokens may wrap. Branding and the six existing color themes are unchanged. All image exports continue using the shared renderer; no schema or provider changes.
+  按词换行尽量保留完整拉丁字母单词、季度/集数短语及字素簇；超长不可分词允许拆行。保留品牌与六套原有配色主题，图片导出继续共用渲染逻辑；不修改数据结构及搜索接口。
+
+- Added bounded-layout tests, mixed-language wrapping tests, a six-theme browser render matrix with sample PNG attachments, and summary preview/export pixel comparison. CI and actual device visual acceptance are required before claiming complete validation.
+  新增布局边界、多语言换行测试、六主题浏览器渲染矩阵（附示例 PNG）以及总榜预览与导出像素一致性检查。完整验收仍需 CI 及真实设备视觉检查。

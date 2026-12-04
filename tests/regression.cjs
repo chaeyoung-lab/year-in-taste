@@ -239,3 +239,16 @@ test('Stable award identity: legacy preset recognition across locales, custom te
  assert(en.changeAwardCategory(c.awards[2],'music'));assert.equal(c.awards[2].label,'我的私有名称');assert(en.changeAwardType(c.awards[2],'album'));assert.equal(c.awards[2].label,'我的私有名称');assert(en.changeAwardType(c.awards[2],'album',true));assert.equal(c.awards[2].label,'Album of the Year');
  assert(!en.searchableAward('movie','actor'));assert(!en.searchableAward('movie','director'));assert(!en.searchableAward('game','character'));assert(en.searchableAward('series','season'));assert.deepEqual(en.demo().awards.slice(0,3).map(a=>a.category),['movie','music','game']);
 });
+
+test('Poster wrapping keeps English words and season labels together, fits long text and graphemes',()=>{
+ const layout=new Function("const sans='sans-serif';"+section('function setFont(','function block(')+"return {lines,textMetrics,posterRows,graphemes}")();
+ const c={font:'400 20px sans-serif',measureText(s){return {width:layout.graphemes(s).length*Number(this.font.match(/(\d+)px/)[1])*.5}}};
+ assert.deepEqual(layout.lines(c,'Grand Theft Auto VI',110),['Grand Theft','Auto VI']);
+ assert.deepEqual(layout.lines(c,'浴血黑帮 第 6 季',70),['浴血黑帮','第 6 季']);
+ assert.deepEqual(layout.lines(c,'Peaky Season 6',90),['Peaky','Season 6']);
+ assert.deepEqual(layout.lines(c,'A\nB',100),['A','B']);
+ assert.deepEqual(layout.lines(c,'abcdefghijk',50),['abcde','fghij','k']);
+ assert.equal(layout.graphemes('👩‍💻').length,1);
+ for(const [w,h] of [[928,130],[452,200],[200,50],[140,28]]){const m=layout.textMetrics(c,'Very long title '+ '年度最佳第 6 季 '.repeat(12),w,h,64,'700',18);assert(m.height<=h+0.001);assert(m.lines.every(l=>c.measureText(l).width<=w));assert(m.lines.length>0)}
+ for(let n=1;n<=10;n++){const r=layout.posterRows(n,308,1170,330);assert(r.top>=308);assert(r.end<=1170+0.0001);assert(r.height<=330);assert(Math.abs(r.height*n-(r.end-r.top))<.001)}
+});
