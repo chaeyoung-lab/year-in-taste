@@ -1,0 +1,270 @@
+[
+  {
+    "q": "Smooth Operator",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Smooth Operator"
+        ],
+        "artist": [
+          "Sade"
+        ]
+      }
+    ],
+    "tag": "ambiguous"
+  },
+  {
+    "q": "Self Control",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Self Control"
+        ],
+        "artist": [
+          "Laura Branigan"
+        ]
+      },
+      {
+        "title": [
+          "Self Control"
+        ],
+        "artist": [
+          "Raf",
+          "Raffaele Riefoli"
+        ]
+      }
+    ],
+    "tag": "ambiguous"
+  },
+  {
+    "q": "Hurt",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Hurt"
+        ],
+        "artist": [
+          "Nine Inch Nails"
+        ]
+      },
+      {
+        "title": [
+          "Hurt"
+        ],
+        "artist": [
+          "Johnny Cash"
+        ]
+      }
+    ],
+    "tag": "cover"
+  },
+  {
+    "q": "Come Together",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Come Together"
+        ],
+        "artist": [
+          "The Beatles",
+          "Beatles"
+        ]
+      }
+    ],
+    "tag": "ambiguous"
+  },
+  {
+    "q": "Creep",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Creep"
+        ],
+        "artist": [
+          "Radiohead"
+        ]
+      }
+    ],
+    "tag": "ambiguous"
+  },
+  {
+    "q": "Thank You",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Thank You"
+        ],
+        "artist": [
+          "Dido"
+        ]
+      }
+    ],
+    "tag": "ambiguous"
+  },
+  {
+    "q": "Lose Yourself",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Lose Yourself"
+        ],
+        "artist": [
+          "Eminem"
+        ]
+      }
+    ],
+    "tag": "popular"
+  },
+  {
+    "q": "Stan / Eminem",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Stan"
+        ],
+        "artist": [
+          "Eminem",
+          "Eminem feat. Dido",
+          "Eminem featuring Dido",
+          "Eminem & Dido"
+        ]
+      }
+    ],
+    "tag": "explicit"
+  },
+  {
+    "q": "Smooth Operator / Sade",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Smooth Operator"
+        ],
+        "artist": [
+          "Sade"
+        ]
+      }
+    ],
+    "tag": "explicit"
+  },
+  {
+    "q": "Self Control / Laura Branigan",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Self Control"
+        ],
+        "artist": [
+          "Laura Branigan"
+        ]
+      }
+    ],
+    "tag": "explicit"
+  },
+  {
+    "q": "Plastic Love",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Plastic Love",
+          "プラスティック・ラブ",
+          "プラスティックラブ"
+        ],
+        "artist": [
+          "Mariya Takeuchi",
+          "竹内まりや"
+        ]
+      }
+    ],
+    "tag": "cross-script"
+  },
+  {
+    "q": "プラスティック・ラブ",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "Plastic Love",
+          "プラスティック・ラブ",
+          "プラスティックラブ"
+        ],
+        "artist": [
+          "Mariya Takeuchi",
+          "竹内まりや"
+        ]
+      }
+    ],
+    "tag": "cross-script"
+  },
+  {
+    "q": "晴天",
+    "kind": "song",
+    "targets": [
+      {
+        "title": [
+          "晴天",
+          "Sunny Day"
+        ],
+        "artist": [
+          "周杰倫",
+          "周杰伦",
+          "Jay Chou"
+        ]
+      }
+    ],
+    "tag": "cross-script"
+  },
+  {
+    "q": "Diamond Life",
+    "kind": "album",
+    "targets": [
+      {
+        "title": [
+          "Diamond Life"
+        ],
+        "artist": [
+          "Sade"
+        ]
+      }
+    ],
+    "tag": "album"
+  },
+  {
+    "q": "OK Computer",
+    "kind": "album",
+    "targets": [
+      {
+        "title": [
+          "OK Computer"
+        ],
+        "artist": [
+          "Radiohead"
+        ]
+      }
+    ],
+    "tag": "album"
+  },
+  {
+    "q": "Sade",
+    "kind": "artist",
+    "targets": [
+      {
+        "title": [
+          "Sade"
+        ],
+        "artist": []
+      }
+    ],
+    "tag": "artist"
+  }
+]
