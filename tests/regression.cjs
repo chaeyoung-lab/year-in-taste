@@ -3,7 +3,8 @@ const fs=require('node:fs');
 
 // Load the pure ES module using data URLs to keep Node tests compatible with Pages' ESM functions.
 const musicRankingUrl='data:text/javascript;base64,'+Buffer.from(fs.readFileSync('functions/lib/music-ranking.js','utf8')).toString('base64');
-const musicAdapterSource=()=>fs.readFileSync('functions/api/musicbrainz.js','utf8').replace("'../lib/music-ranking.js'",JSON.stringify(musicRankingUrl));
+const popularityUrl='data:text/javascript;base64,'+Buffer.from(fs.readFileSync('functions/lib/listenbrainz.js','utf8')).toString('base64');
+const musicAdapterSource=()=>fs.readFileSync('functions/api/musicbrainz.js','utf8').replace("'../lib/music-ranking.js'",JSON.stringify(musicRankingUrl)).replace("'../lib/listenbrainz.js'",JSON.stringify(popularityUrl));
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const html=fs.readFileSync('index.html','utf8');
@@ -154,7 +155,7 @@ test('IGDB OAuth, cache, alias fallback, normalization, safe images and errors',
  test('MusicBrainz explicit artist search and recording variants remain selectable',async()=>{
  const src=musicAdapterSource();const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// grouping test').toString('base64'));
  const orig=global.fetch;let query;const id=n=>'12345678-1234-1234-1234-123456789ab'+n;
- global.fetch=async(url)=>{query=new URL(url).searchParams.get('query');return Response.json({recordings:[{id:id(1),title:'Self Control','artist-credit':[{name:'Laura Branigan'}],'first-release-date':'1993'},{id:id(2),title:'Self Control','artist-credit':[{name:'Laura Branigan'}],'first-release-date':'1984'},{id:id(3),title:'Self Control','artist-credit':[{name:'Other'}],'first-release-date':'1983'}]})};
+ global.fetch=async(url)=>{if(new URL(url).hostname==='api.listenbrainz.org')return Response.json([]);query=new URL(url).searchParams.get('query');return Response.json({recordings:[{id:id(1),title:'Self Control','artist-credit':[{name:'Laura Branigan'}],'first-release-date':'1993'},{id:id(2),title:'Self Control','artist-credit':[{name:'Laura Branigan'}],'first-release-date':'1984'},{id:id(3),title:'Self Control','artist-credit':[{name:'Other'}],'first-release-date':'1983'}]})};
  try{const res=await onRequestGet({request:new Request('https://example.test/api/musicbrainz?'+new URLSearchParams({q:'Self Control / Laura Branigan',kind:'song'}))});let j=await res.json();assert(query.includes('AND artistname:(Laura Branigan)'));assert.equal(j.items.length,2);assert.equal(j.items[0].year,1984);assert.equal(j.items[0].versions[0].id,id(1));assert.equal(j.items[1].creator,'Other')}finally{global.fetch=orig}
  });
 
@@ -264,4 +265,41 @@ test('Cover operations invalidate older uploads and keep independent targets',()
  const api=new Function(section('const coverOperations=','function rankCoverEditor(')+'return {beginCover,invalidateCover,validCover}')();
  const a={},b={},first=api.beginCover(a),other=api.beginCover(b),second=api.beginCover(a);
  assert(!api.validCover(a,first));assert(api.validCover(a,second));assert(api.validCover(b,other));api.invalidateCover(a);assert(!api.validCover(a,second));assert(api.validCover(b,other));
+});
+
+test('ListenBrainz: unique listener signal, bounded samples, explicit artist and fallback preserve representative',async()=>{
+ const {groupedResults}=await import(musicRankingUrl);const id=n=>'12345678-1234-1234-1234-'+String(n).padStart(12,'0');
+ const row=(n,name,year,title='Smooth Operator')=>({id:id(n),title,'first-release-date':String(year),'artist-credit':[{name,artist:{id:id(name==='Sade'?999:1000+n)}}],score:100});
+ const original=row(1,'Sade',1984),alternate=row(2,'Sade',2011,'Smooth Operator (Remastered 2011)'),other=row(3,'Other',1980);
+ const rows=[other,original,alternate,...Array.from({length:50},(_,i)=>row(10+i,'Noise '+i,1970+i))];
+ const baseline=groupedResults(rows,'song','Smooth Operator');const ids=groupedResults(rows,'song','Smooth Operator','','candidates');assert(ids.length<=50);assert(ids.includes(original.id));assert(ids.includes(alternate.id));assert.equal(new Set(ids).size,ids.length);
+ assert.deepEqual(groupedResults(rows,'song','Smooth Operator','',new Map()),baseline);
+ const counts=new Map([[original.id,100],[alternate.id,500000],[other.id,50]]);const boosted=groupedResults(rows,'song','Smooth Operator','',counts);
+ assert.equal(boosted[0].creator,'Sade');assert.equal(boosted[0].id,original.id);assert.equal(boosted[0].versions[0].id,alternate.id);
+ assert.equal(groupedResults(rows,'song','Smooth Operator','Other',counts)[0].creator,'Other');
+ assert.deepEqual(groupedResults(rows,'album','Smooth Operator','',counts),groupedResults(rows,'album','Smooth Operator'));
+});
+test('ListenBrainz client batches IDs, caches valid and null counts, ignores unsolicited and invalid data',async()=>{
+ const {createPopularityClient}=await import(popularityUrl);const id=n=>'12345678-1234-1234-1234-'+String(n).padStart(12,'0');let now=100000,calls=0;
+ const client=createPopularityClient({now:()=>now,fetcher:async(url,o)=>{calls++;assert.equal(url,'https://api.listenbrainz.org/1/popularity/recording');assert.equal(o.method,'POST');assert(o.headers['User-Agent'].includes('YearInTaste'));assert(!o.headers.Authorization);const ids=JSON.parse(o.body).recording_mbids;assert(ids.length<=50);return Response.json([{recording_mbid:ids[0],total_user_count:100,total_listen_count:900000},{recording_mbid:ids[1],total_user_count:null},{recording_mbid:ids[2],total_user_count:-5},{recording_mbid:id(999),total_user_count:999}])}});
+ let a=await client([id(1),id(2),id(3),'invalid',id(1)]);assert.deepEqual([...a],[[id(1),100]]);assert.equal(calls,1);
+ assert.deepEqual([...await client([id(1),id(2)])],[[id(1),100]]);assert.equal(calls,1);
+ now+=1200;await client([id(3),id(4)]);assert.equal(calls,2);
+ now+=86400001;await client([id(1),id(2)]);assert.equal(calls,3);
+});
+test('ListenBrainz timeout, rate limits and bad responses degrade without blocking or caching failure',async()=>{
+ const {createPopularityClient}=await import(popularityUrl);const id='12345678-1234-1234-1234-123456789abc';let now=5000,calls=0,mode='timeout';
+ const client=createPopularityClient({now:()=>now,timeout:25,fetcher:async(u,o)=>{calls++;if(mode==='timeout')return new Promise(()=>{});if(mode==='limit')return new Response('',{status:429,headers:{'X-RateLimit-Reset-In':'10'}});if(mode==='bad')return new Response('{bad');return Response.json([{recording_mbid:id,total_user_count:11}])}});
+ assert.equal((await client([id])).size,0);assert.equal(calls,1);now+=1200;mode='limit';assert.equal((await client([id])).size,0);assert.equal(calls,2);
+ now+=2000;assert.equal((await client([id])).size,0);assert.equal(calls,2);now+=11000;mode='bad';assert.equal((await client([id])).size,0);now+=1200;mode='ok';assert.equal((await client([id])).get(id),11);assert.equal(calls,4);
+});
+test('Song adapter uses public popularity batch and survives upstream failure',async()=>{
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(musicAdapterSource()+'\n// popularity integration').toString('base64'));
+ const id=n=>'12345678-1234-1234-1234-'+String(n).padStart(12,'0'),rows=[{id:id(1),title:'Hurt','artist-credit':[{name:'Unknown'}],'first-release-date':'1980'},{id:id(2),title:'Hurt','artist-credit':[{name:'Johnny Cash'}],'first-release-date':'2002'}];let calls=0;const orig=global.fetch;
+ global.fetch=async(url,o)=>{if(new URL(url).hostname==='api.listenbrainz.org'){calls++;assert.deepEqual(new Set(JSON.parse(o.body).recording_mbids),new Set(rows.map(r=>r.id)));return Response.json([{recording_mbid:id(2),total_user_count:100000}])}return Response.json({recordings:rows})};
+ try{const r=await onRequestGet({request:new Request('https://example.test/api/musicbrainz?q=Hurt')});assert.equal(r.status,200);assert.equal((await r.json()).items[0].creator,'Johnny Cash');assert.equal(calls,1);
+ const fallback=(await import('data:text/javascript;base64,'+Buffer.from(musicAdapterSource()+'\n// popularity failure').toString('base64'))).onRequestGet;
+ global.fetch=async url=>new URL(url).hostname==='api.listenbrainz.org'?new Response('',{status:503}):Response.json({recordings:rows});
+ const d=await fallback({request:new Request('https://example.test/api/musicbrainz?q=Hurt')});assert.equal(d.status,200);assert.equal((await d.json()).items[0].creator,'Unknown')
+ }finally{global.fetch=orig}
 });
