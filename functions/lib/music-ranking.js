@@ -27,7 +27,7 @@ function versionPenalty(x){const title=fold(x.title),base=baseTitle(x.title),d=f
 const boundedLog=(n,mult,cap)=>Math.min(cap,mult*Math.log2(1+n));
 function relevance(title,q){if(title===q)return 40;if(title.includes(q))return 15;const words=q.split(/\s+/).filter(Boolean);return words.length&&words.every(w=>title.includes(w))?8:0}
 function artistMatch(x,artist){if(!artist)return 0;const wanted=fold(artist);return [credit(x),...arr(x['artist-credit']).flatMap(a=>[a.name,a.artist?.name])].some(n=>fold(n)===wanted)?1:0}
-export function groupedResults(rows,kind,q,artist=''){
+export function groupedResults(rows,kind,q,artist='',listeners=null){
  const query=fold(q),baseQuery=baseTitle(q);
  let items=arr(rows).filter(x=>uuid(x.id)).map(x=>({x,item:normalize(x,kind)}));
  if(kind==='album')items.sort((a,b)=>Number(fold(b.item.title)===query)-Number(fold(a.item.title)===query)||Number(b.x['primary-type']==='Album')-Number(a.x['primary-type']==='Album'));
@@ -43,6 +43,10 @@ export function groupedResults(rows,kind,q,artist=''){
   const score=relevance(baseTitle(first.item.title),baseQuery)+boundedLog(releaseGroups.size||releases.size,10,32)+boundedLog(all.length,5,15)+(hasPrimary?8:0)-(signals?30:0)+Math.min(5,Math.max(0,Number(first.x.score)||0)/20);
   ranked.push({key,first,all,score,exactArtist});
  }
- ranked.sort((a,b)=>Number(b.exactArtist)-Number(a.exactArtist)||b.score-a.score||(a.first.item.year||9999)-(b.first.item.year||9999)||a.key.localeCompare(b.key));
+ const sort=(a,b)=>Number(b.exactArtist)-Number(a.exactArtist)||b.score-a.score||(a.first.item.year||9999)-(b.first.item.year||9999)||a.key.localeCompare(b.key);
+ ranked.sort(sort);
+ // Only sample a bounded set of plausible groups. Round-robin avoids spending the budget on one artist.
+ if(listeners==='candidates'){const top=ranked.slice(0,25),ids=[];for(let i=0;i<2;i++)for(const g of top){const id=g.all[i]?.item.id;if(id)ids.push(id)}return ids}
+ if(listeners instanceof Map){for(const g of ranked.slice(0,25)){const count=Math.max(0,...g.all.slice(0,2).map(r=>listeners.get(r.item.id)||0));g.score+=boundedLog(count,2,24)}ranked.sort(sort)}
  return ranked.slice(0,15).map(({first,all})=>({...first.item,...(all.length>1?{versions:all.slice(1,8).map(r=>r.item)}:{})}));
 }
