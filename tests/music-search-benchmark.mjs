@@ -15,7 +15,7 @@ function percentile(values,p){if(!values.length)return null;const sorted=[...val
 function summarize(rows){
  const ok=rows.filter(r=>r.ok),targets=ok.flatMap(r=>r.targets),all=rows.reduce((n,r)=>n+r.targets.length,0),ranked=targets.filter(t=>t.rank!=null);
  const checks=rows.flatMap(r=>r.covers||[]),measured=checks.filter(c=>c.state==='available'||c.state==='unavailable'),pct=(n,d)=>d?Math.round(10000*n/d)/100:null;
- return {queries:rows.length,successfulQueries:ok.length,failedQueries:rows.length-ok.length,targetCount:all,scoredTargets:targets.length,hit1:pct(targets.filter(t=>t.rank===1).length,targets.length),hit3:pct(targets.filter(t=>t.rank!=null&&t.rank<=3).length,targets.length),hit15:pct(ranked.length,targets.length),endToEndHit3:pct(targets.filter(t=>t.rank!=null&&t.rank<=3).length,all),queryAnyHit3:pct(ok.filter(r=>r.targets.some(t=>t.rank!=null&&t.rank<=3)).length,ok.length),queryAllHit3:pct(ok.filter(r=>r.targets.every(t=>t.rank!=null&&t.rank<=3)).length,ok.length),latencyMs:{p50:percentile(ok.map(r=>r.ms),.5),p95:percentile(ok.map(r=>r.ms),.95)},cover:{checked:checks.length,conclusive:measured.length,available:measured.filter(c=>c.state==='available').length,availablePct:pct(measured.filter(c=>c.state==='available').length,measured.length),inconclusive:checks.length-measured.length}};
+ return {queries:rows.length,successfulQueries:ok.length,failedQueries:rows.length-ok.length,targetCount:all,scoredTargets:targets.length,hit1:pct(targets.filter(t=>t.rank===1).length,targets.length),hit3:pct(targets.filter(t=>t.rank!=null&&t.rank<=3).length,targets.length),hit15:pct(ranked.length,targets.length),endToEndHit3:pct(targets.filter(t=>t.rank!=null&&t.rank<=3).length,all),queryAnyHit3:pct(ok.filter(r=>r.targets.some(t=>t.rank!=null&&t.rank<=3)).length,ok.length),queryAllHit3:pct(ok.filter(r=>r.targets.every(t=>t.rank!=null&&t.rank<=3)).length,ok.length),latencyMs:{p50:percentile(ok.map(r=>r.ms),.5),p95:percentile(ok.map(r=>r.ms),.95)},rateLimits:Object.fromEntries([...new Set(rows.filter(r=>r.status===429).map(r=>r.rateLimitSource||'unknown'))].map(k=>[k,rows.filter(r=>r.status===429&&(r.rateLimitSource||'unknown')===k).length])),cover:{checked:checks.length,conclusive:measured.length,available:measured.filter(c=>c.state==='available').length,availablePct:pct(measured.filter(c=>c.state==='available').length,measured.length),inconclusive:checks.length-measured.length}};
 }
 function selfTest(){
  assert(matches({title:'Smooth Operator (Live)',creator:'Sade'},{title:['Smooth Operator'],artist:['Sade']},'song'));
@@ -60,8 +60,8 @@ for(const c of cases){
  const targets=c.targets.map(t=>({...t,rank:rank(items,t,c.kind)})),covers=[];
  // Probe the first returned work and the first matched target; artist photos are unsupported.
  if(ok&&c.kind!=='artist'){const indices=new Set([0,...targets.filter(t=>t.rank!=null).map(t=>t.rank-1)]);for(const i of [...indices].slice(0,3)){if(items[i])covers.push(await coverCheck(items[i]))}}
- const row={...c,targets,ok,status:r.status,ms:r.ms,cache:r.cache,error:ok?null:r.error||r.body?.error||'invalid_response',items,covers};rows.push(row);
- console.log(JSON.stringify({q:c.q,kind:c.kind,ok,status:r.status,ms:r.ms,cache:r.cache,ranks:targets.map(t=>t.rank),top3:items.slice(0,3).map(x=>[x.title,x.creator]),covers:covers.map(c=>c.state)}));
+ const row={...c,targets,ok,status:r.status,ms:r.ms,cache:r.cache,error:ok?null:r.error||r.body?.error||'invalid_response',rateLimitSource:r.body?.rateLimitSource||null,upstreamStatus:r.body?.upstreamStatus||null,retryAfter:r.body?.retryAfter||null,items,covers};rows.push(row);
+ console.log(JSON.stringify({q:c.q,kind:c.kind,ok,status:r.status,ms:r.ms,cache:r.cache,rateLimitSource:row.rateLimitSource,upstreamStatus:row.upstreamStatus,retryAfter:row.retryAfter,ranks:targets.map(t=>t.rank),top3:items.slice(0,3).map(x=>[x.title,x.creator]),covers:covers.map(c=>c.state)}));
  await pause(1400);
 }
 const warm=[];
