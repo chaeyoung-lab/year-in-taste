@@ -10,8 +10,8 @@ Personal annual rankings and poster editor. No account required. Drafts and imag
 
 - Production / 正式站：[Cloudflare Pages](https://year-in-taste.pages.dev/)
 - Static fallback / 纯静态备用站：[GitHub Pages](https://chaeyoung-lab.github.io/year-in-taste/)
-- This README documents development through v0.6.5.3; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
-  本文档记录至 v0.6.5.3；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
+- This README documents development through v0.6.6; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
+  本文档记录至 v0.6.6；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
 
 
 ## Deployment / 部署
@@ -284,3 +284,14 @@ Mobile layout and native image sharing depend on browser support. Real iOS Safar
 
 - Added deterministic stale-response tests, visual snapshot isolation, cover-operation tests and a combined workflow covering all five media categories, rank promotion, locale/appearance switching, backup restore, reload and ZIP export. These are automated browser simulations using fixtures; real devices, actual provider behavior and sustained large-draft stress testing remain acceptance tasks.
   新增过期响应、视觉快照隔离及封面操作测试，以及五大媒体分类、排名提升、语言与外观切换、备份恢复、重新加载及 ZIP 导出的组合流程测试。自动化浏览器使用模拟数据；真实设备、真实数据源和大容量草稿持续压力测试仍需验收。
+
+## v0.6.6 — Optional ListenBrainz popularity / 可选收听热度增强
+
+- Song search retains MusicBrainz recall, title/artist matching, official releases and version grouping. Public [ListenBrainz recording popularity](https://listenbrainz.readthedocs.io/en/latest/users/api/popularity.html) adds a bounded bonus based on the maximum unique-listener count among up to two representative recordings per group, for the top 25 baseline groups (at most 50 MBIDs). The bonus is capped at 24 points; explicit artist priority and representative recording selection remain unchanged. Album and artist searches do not use this signal. Listener counts are not summed and do not represent worldwide popularity.
+  歌曲搜索保留 MusicBrainz 召回、名称及艺人匹配、正式发行与版本聚合。公开 ListenBrainz 录音热度接口对基础排序前 25 组、每组最多两个录音（最多 50 个 MBID）获取独立听众数，取组内最大值并给予最多 24 分的附加权重。指定艺人的优先级及代表录音选择不变，专辑和艺人搜索不使用该信号。不累加听众数，也不将其视为全球流行度。
+
+- One optional batch request, 1.2-second deadline including response parsing, no retries on the request path. Successful counts and explicit null counts are cached per isolate for 24 hours (maximum 4096 entries). Missing, malformed, throttled or unavailable data falls back to the baseline or available cached counts. Per-isolate best-effort throttling honors rate-limit headers; requests are skipped while busy or cooling down. No shared cross-request promises or new bindings. Global distributed limits are not guaranteed; successful search responses, including baseline fallback, may be cached by the existing five-minute cache.
+  单次可选批量请求，包含响应解析在内的额外截止时间为 1.2 秒，请求路径不重试。有效计数及明确的 null 计数在单个 isolate 内缓存 24 小时（最多 4096 条）。缺失、格式错误、限流或服务不可用时退回基础排序或使用已有缓存计数。单实例尽力限流并遵守限流响应头，忙碌或冷却期间跳过请求；不跨请求共享异步 Promise，无需新增绑定。无法保证分布式全局限流；成功搜索响应（包括降级结果）可能由现有缓存保留五分钟。
+
+- No user authentication, personal listening history, Secret or schema change. Only public recording MBIDs are sent to ListenBrainz. Tests use synthetic counts and mocked responses; real search accuracy, provider availability, latency and Hit@3 need production evaluation in v0.6.7.
+  无需用户登录、个人收听历史、Secret 或数据结构变更。仅向 ListenBrainz 发送公开录音 MBID。测试使用模拟计数及响应；实际搜索准确率、服务可用性、延迟与 Hit@3 需在 v0.6.7 正式验收。

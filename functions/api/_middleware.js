@@ -9,7 +9,7 @@ function keyFor(request){
  const known=new Set(['op','type','kind',op==='search'?'q':'id',...(provider==='tmdb'?['language',...(op==='season_detail'?['seasonNumber']:[])]:[])]);
  for(const k of u.searchParams.keys())if(!known.has(k)||u.searchParams.getAll(k).length!==1)return null;
  const value=u.searchParams.get(op==='search'?'q':'id');if(!value||value.length>160)return null;
- u.searchParams.set('op',op);u.searchParams.sort();u.searchParams.set('_cache_schema',provider==='tmdb'?'064a':provider==='musicbrainz'?'065a':'056a');
+ u.searchParams.set('op',op);u.searchParams.sort();u.searchParams.set('_cache_schema',provider==='tmdb'?'064a':provider==='musicbrainz'&&op==='search'?'066a':provider==='musicbrainz'?'065a':'056a');
  return new Request(u.toString(),{method:'GET'})
 }
 function throttle(ip,provider,now=Date.now()){
