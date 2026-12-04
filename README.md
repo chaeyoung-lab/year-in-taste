@@ -295,3 +295,14 @@ Mobile layout and native image sharing depend on browser support. Real iOS Safar
 
 - No user authentication, personal listening history, Secret or schema change. Only public recording MBIDs are sent to ListenBrainz. Tests use synthetic counts and mocked responses; real search accuracy, provider availability, latency and Hit@3 need production evaluation in v0.6.7.
   无需用户登录、个人收听历史、Secret 或数据结构变更。仅向 ListenBrainz 发送公开录音 MBID。测试使用模拟计数及响应；实际搜索准确率、服务可用性、延迟与 Hit@3 需在 v0.6.7 正式验收。
+
+## v0.6.7 — Search evaluation (phase 1) / 搜索评测（第一阶段）
+
+- Fixed, reviewable music benchmark: 16 queries and 18 intended title/artist targets spanning ambiguous titles, cover versions, explicit artist queries, Chinese/Japanese titles, albums and artist lookup. Expected targets are editorial test expectations, not universal popularity labels. Run `node tests/music-search-benchmark.mjs --self-test` to check the metric logic and `node tests/music-search-benchmark.mjs` to measure the deployed API with Node 22. Set `YIT_BENCHMARK_BASE` to an HTTPS preview deployment or localhost if needed.
+  固定且可审查的音乐评测集包含 16 个查询及 18 个预期作品/艺人目标，覆盖同名歌曲、翻唱、指定艺人、中日文标题、专辑及艺人检索。预期目标属于人工测试标准，并非全球热度定义。使用 Node 22 执行 `node tests/music-search-benchmark.mjs --self-test` 验证指标逻辑，执行 `node tests/music-search-benchmark.mjs` 测量已部署 API；可通过 `YIT_BENCHMARK_BASE` 指定 HTTPS 预览环境或本机。
+
+- Measures target-level Hit@1/3/15 on successful responses, end-to-end Hit@3 including request failures, query-level any/all target Hit@3, successful search p50/p95 latency, and sampled thumbnail availability with fallback candidates and basic image signatures. Transient image failures are reported separately from confirmed unavailable covers. Three repeat queries record cache headers and latency; no cold-cache guarantee. Artist photos are excluded. Raw public search results are saved as JSON in the workflow artifact for 14 days. No private data or credentials required.
+  衡量成功请求的目标级 Hit@1/3/15、包含请求失败的端到端 Hit@3、查询级任一/全部目标 Hit@3、成功搜索的 p50/p95 延迟，并通过候选封面及基本图片签名检查抽样缩略图可用性。临时图片故障与确认不可用分开统计。三次重复查询记录缓存响应头和延迟，不保证冷缓存；不统计艺人照片。公开搜索结果作为 JSON 工作流产物保留 14 天，无需私人数据或凭据。
+
+- This phase establishes measurement only; it does not change the production ranking, cache, UI or version number. Actual results must be collected before algorithm tuning. The live benchmark runs on relevant pull-request changes and can also be manually dispatched after merging. Network failures are reported, not silently converted to ranking misses.
+  本阶段只建立测量机制，不修改正式站排序、缓存、界面或版本号。收集实际结果后再调优算法。评测在相关 PR 变更时运行，合并后也可手动触发。网络故障单独报告，不静默转换为排序未命中。
