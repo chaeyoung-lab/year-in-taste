@@ -252,3 +252,16 @@ test('Poster wrapping keeps English words and season labels together, fits long 
  for(const [w,h] of [[928,130],[452,200],[200,50],[140,28]]){const m=layout.textMetrics(c,'Very long title '+ '年度最佳第 6 季 '.repeat(12),w,h,64,'700',18);assert(m.height<=h+0.001);assert(m.lines.every(l=>c.measureText(l).width<=w));assert(m.lines.length>0)}
  for(let n=1;n<=10;n++){const r=layout.posterRows(n,308,1170,330);assert(r.top>=308);assert(r.end<=1170+0.0001);assert(r.height<=330);assert(Math.abs(r.height*n-(r.end-r.top))<.001)}
 });
+
+test('Export snapshot isolates page count, theme, year, labels, rank order and covers from later edits',()=>{
+ const api=new Function(model+section('function snapshotDraft(','function pageFor(')+'return {snapshotDraft,pages,blank,award,resizeRanking,swapRank}')();
+ const a=api.award('Award','AWARD','Original','Creator');a.cover='data:image/png;base64,YQ==';api.resizeRanking(a,3);a.ranking[0].title='Second';
+ const doc={...api.blank(),year:2026,theme:'night',awards:[a]},snap=api.snapshotDraft(doc),p=api.pages(snap);
+ doc.year=2027;doc.theme='vintage';a.label='Edited';a.cover='';api.swapRank(a,0,1);a.ranking[0].title='Changed';doc.awards.push(api.award('New'));
+ assert.equal(snap.year,2026);assert.equal(snap.theme,'night');assert.equal(p.length,3);assert.equal(p[2].a.label,'Award');assert.equal(p[2].a.title,'Original');assert.equal(p[2].a.cover,'data:image/png;base64,YQ==');assert.equal(p[2].a.ranking[0].title,'Second');assert.equal(api.pages(doc).length,4);
+});
+test('Cover operations invalidate older uploads and keep independent targets',()=>{
+ const api=new Function(section('const coverOperations=','function rankCoverEditor(')+'return {beginCover,invalidateCover,validCover}')();
+ const a={},b={},first=api.beginCover(a),other=api.beginCover(b),second=api.beginCover(a);
+ assert(!api.validCover(a,first));assert(api.validCover(a,second));assert(api.validCover(b,other));api.invalidateCover(a);assert(!api.validCover(a,second));assert(api.validCover(b,other));
+});
