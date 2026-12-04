@@ -25,12 +25,11 @@ export function rankCandidate(rows,kind,q,artist='',counts=new Map()){
    return {item,score,exact:exactArtist(x,artist)};
   });return a.sort((a,b)=>Number(b.exact)-Number(a.exact)||b.score-a.score||(a.item.year||9999)-(b.item.year||9999)||a.item.id.localeCompare(b.item.id)).slice(0,15).map(x=>x.item);
  }
- // Reuse the proven baseline grouping/representative logic. Pass the group-wide maximum
- // listener count to both sampled representative IDs, including for recordings outside the old top-25.
- const maxByGroup=new Map(),byId=new Map();
- for(const x of arr(rows).filter(x=>uuid(x.id))){const key=groupKey(x);byId.set(x.id,key);maxByGroup.set(key,Math.max(maxByGroup.get(key)||0,counts.get(x.id)||0))}
- // Existing ranker boosts only the top 25. Partition all candidates into complete groups,
- // score each independently with its original baseline features, then use the exposed score path below.
+ // Reuse baseline representative selection, but measure the maximum listener count
+ // across all returned recording IDs, not only the first two in the top 25 groups.
+ const maxByGroup=new Map();
+ for(const x of arr(rows).filter(x=>uuid(x.id))){const key=groupKey(x);maxByGroup.set(key,Math.max(maxByGroup.get(key)||0,counts.get(x.id)||0))}
+ // Existing ranker boosts only the top 25. Evaluate all complete groups here.
  const candidates=arr(rows).filter(x=>uuid(x.id));
  const grouped=new Map();
  for(const x of candidates){const key=groupKey(x);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(x)}
