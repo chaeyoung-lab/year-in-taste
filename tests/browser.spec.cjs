@@ -296,3 +296,52 @@ test('Summary preview and downloaded PNG contain identical pixels',async({page})
  const png=await download(page,'#png');
  const equal=await page.evaluate(async base64=>{let im=new Image();im.src='data:image/png;base64,'+base64;await im.decode();let c=document.createElement('canvas');c.width=1080;c.height=1350;c.getContext('2d').drawImage(im,0,0);let a=c.getContext('2d').getImageData(0,0,1080,1350).data,b=document.querySelector('#preview').getContext('2d').getImageData(0,0,1080,1350).data;return a.every((x,i)=>x===b[i])},png.toString('base64'));expect(equal).toBe(true);
 });
+
+test('Rapid search cancellation and reopen reject stale results and late cover application',async({page})=>{
+ await ready(page);
+ await page.evaluate(()=>{
+  const original=window.fetch.bind(window),pending=[];
+  window.qaSearchPending=pending;
+  window.fetch=(url,opts)=>{const p=new URL(url,location.href).searchParams;if(!String(url).includes('/api/tmdb?'))return original(url,opts);
+   if(p.get('op')==='search'||p.get('op')==='image'&&p.get('size')==='full')return new Promise(resolve=>pending.push({op:p.get('op'),q:p.get('q'),resolve}));
+   return Promise.resolve(new Response(JSON.stringify({item:{id:2,title:'New work',year:2025,creator:'Creator'},posters:['/test.jpg']}),{headers:{'Content-Type':'application/json'}}))
+  };
+ });
+ const open=async()=>{await page.locator('[data-media-category="movie"]').click();await page.locator('#media-search').click()};
+ await open();await page.locator('#searchquery').fill('Old');await page.locator('#searchsubmit').click();await page.waitForFunction(()=>window.qaSearchPending.some(x=>x.q==='Old'));
+ await page.locator('#searchclose').click();await open();await page.locator('#searchquery').fill('New');await page.locator('#searchsubmit').click();await page.waitForFunction(()=>window.qaSearchPending.some(x=>x.q==='New'));
+ await page.evaluate(()=>{window.qaSearchPending.find(x=>x.q==='New').resolve(new Response(JSON.stringify({items:[{id:2,title:'New work'}]})));window.qaSearchPending.find(x=>x.q==='Old').resolve(new Response(JSON.stringify({items:[{id:1,title:'Old work'}]})))});
+ await expect(page.locator('.search-result')).toHaveCount(1);await expect(page.locator('.search-result')).toContainText('New work');
+ // Cancel a cover application even when the provider ignores AbortSignal.
+ await page.route('**/api/tmdb?*',r=>r.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf1sAAAAASUVORK5CYII=','base64')}));
+ await page.locator('.search-result').click();await expect(page.locator('#searchtitle')).toHaveText('New work');
+ // Force a candidate for the controlled full-image request, independently of thumbnail decoding.
+ await page.evaluate(()=>{searchPoster='/test.jpg'});await page.locator('#searchapply').click();await page.waitForFunction(()=>window.qaSearchPending.some(x=>x.op==='image'));
+ await page.locator('#searchclose').click();await open();await page.locator('#searchquery').fill('Latest');await page.locator('#searchsubmit').click();await page.waitForFunction(()=>window.qaSearchPending.some(x=>x.q==='Latest'));
+ await page.evaluate(()=>window.qaSearchPending.find(x=>x.op==='image').resolve(new Response('invalid image')));
+ await expect(page.locator('#searchsubmit')).toBeDisabled();await expect(page.locator('.award')).toHaveCount(0);
+ await page.evaluate(()=>window.qaSearchPending.find(x=>x.q==='Latest').resolve(new Response(JSON.stringify({items:[{id:3,title:'Latest work'}]}))));
+ await expect(page.locator('.search-result')).toContainText('Latest work');await page.locator('#searchclose').click();
+});
+test('Combined draft workflow: five categories, rank promotion, locale, appearance, backup restore and export',async({page})=>{
+ test.setTimeout(90000);await ready(page);
+ const cover=Buffer.from(await page.evaluate(()=>{let c=document.createElement('canvas');c.width=80;c.height=120;c.getContext('2d').fillRect(0,0,80,120);return c.toDataURL('image/png').split(',')[1]}),'base64');
+ for(const [category,title] of [['movie','Film'],['series','剧集'],['game','Game'],['music','Song'],['book','本']]){
+  await page.locator('[data-media-category="'+category+'"]').click();await page.locator('#media-manual').click();const a=page.locator('.award').last();await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill(title);
+ }
+ const a=page.locator('.award').last();await a.getByLabel('榜单类型').selectOption('3');await a.getByPlaceholder('第 2 名作品 / 人物',{exact:true}).fill('Second book');await a.locator('.rank-entry').first().locator('input[type=file]').setInputFiles({name:'cover.png',mimeType:'image/png',buffer:cover});await expect(a.locator('.rank-entry').first().locator('img.rank-thumb')).toHaveAttribute('src',/^data:image\/jpeg/);await a.getByLabel('第 2 名上移').click();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Second book');await saved(page);
+ await page.locator('#name').fill('我的私人年鉴');await page.locator('#themes').getByRole('button',{name:'森林年鉴'}).click();await saved(page);
+ await page.locator('#settings-open').click();await page.locator('#appearance-select').selectOption('dark');await page.locator('#language-select').selectOption('en');await page.locator('#language-apply').click();await expect(page.locator('html')).toHaveAttribute('lang','en');await expect(page.locator('html')).toHaveAttribute('data-appearance','dark');await expect(page.locator('#name')).toHaveValue('我的私人年鉴');
+ const before=await download(page,'#backup');const doc=JSON.parse(before.toString());expect(doc.awards.map(a=>a.category)).toEqual(['movie','series','game','music','book']);expect(doc.awards[4].title).toBe('Second book');expect(doc.awards[4].ranking[0].title).toBe('本');expect(doc.awards[4].cover).toMatch(/^data:image\/jpeg/);expect(doc.theme).toBe('editorial');
+ await page.locator('#name').fill('Temporary');page.once('dialog',d=>d.accept());await page.locator('#importfile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:before});await expect(page.locator('#name')).toHaveValue('我的私人年鉴');await expect(page.locator('#saved')).toContainText('Saved locally');
+ await page.reload();await expect(page.locator('#name')).toHaveValue('我的私人年鉴');await exportTab(page);await page.locator('#export-panel .export details').evaluate(e=>e.open=true);const zip=await download(page,'#zip');expect(zip.readUInt16LE(zip.length-12)).toBe(7);
+});
+test('In-flight summary uses a fixed draft even if the active draft changes',async({page})=>{
+ await ready(page);const result=await page.evaluate(async()=>{
+ const previous=state,origLoad=loadImage;let release,started;const wait=new Promise(r=>release=r),loading=new Promise(r=>started=r);
+ try{const canvas=document.createElement('canvas');canvas.width=40;canvas.height=60;canvas.getContext('2d').fillRect(0,0,40,60);const image=await origLoad(canvas.toDataURL('image/png'));
+ const a=award('Original','AWARD','Original work','Creator');a.cover=canvas.toDataURL('image/png');state={...blank(),theme:'night',awards:[a]};
+ const doc=snapshotDraft(),p=pages(doc);loadImage=async()=>{started();await wait;return image};const rendering=makeCanvas(p[1],1,p.length,doc);await loading;state.theme='vintage';state.awards=[];a.title='Changed';release();const rendered=await rendering;const ctx=rendered.getContext('2d');return {pixel:Array.from(ctx.getImageData(0,0,1,1).data),title:p[2].a.title,count:p.length};
+ }finally{state=previous;loadImage=origLoad;release()}
+ });expect(result.pixel).toEqual([19,27,34,255]);expect(result.title).toBe('Original work');expect(result.count).toBe(3);
+});

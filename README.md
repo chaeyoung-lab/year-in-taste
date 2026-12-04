@@ -10,8 +10,8 @@ Personal annual rankings and poster editor. No account required. Drafts and imag
 
 - Production / 正式站：[Cloudflare Pages](https://year-in-taste.pages.dev/)
 - Static fallback / 纯静态备用站：[GitHub Pages](https://chaeyoung-lab.github.io/year-in-taste/)
-- This README documents development through v0.6.5.2; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
-  本文档记录至 v0.6.5.2；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
+- This README documents development through v0.6.5.3; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
+  本文档记录至 v0.6.5.3；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
 
 
 ## Deployment / 部署
@@ -273,3 +273,14 @@ Mobile layout and native image sharing depend on browser support. Real iOS Safar
 
 - Added bounded-layout tests, mixed-language wrapping tests, a six-theme browser render matrix with sample PNG attachments, and summary preview/export pixel comparison. CI and actual device visual acceptance are required before claiming complete validation.
   新增布局边界、多语言换行测试、六主题浏览器渲染矩阵（附示例 PNG）以及总榜预览与导出像素一致性检查。完整验收仍需 CI 及真实设备视觉检查。
+
+## v0.6.5.3 — Workflow regression and async safety / 组合操作回归与异步安全
+
+- PNG, summary, ZIP, collage, gallery and video generation read a fixed visual draft snapshot captured at the start of each operation. Later edits do not alter the theme, year, page list or work/rank text of an in-flight export. Preview requests discard superseded results. Slideshow captures the current draft for each rendered frame; generated videos capture once for the entire recording. Image data strings are shared safely; rendering does not modify saved drafts.
+  PNG、总榜、ZIP、拼图、整套海报和视频在每次生成开始时固定视觉草稿快照。后续编辑不会改变正在导出的主题、年份、页数或作品及排名文字。预览丢弃过时结果；幻灯片逐帧读取当前草稿，视频录制全程使用同一快照。封面图片字符串安全共享，渲染不修改保存数据。
+
+- Closing search immediately invalidates the search generation. Old responses or cover application completions cannot update a newly opened search. Cover-upload tokens reject superseded uploads after removal, replacement or rank promotion; language switching is blocked while an upload is being processed. No storage schema, API or secret changes.
+  关闭搜索时立即使当前请求失效，旧搜索结果或封面添加请求不能影响新开的搜索。封面上传标识拒绝移除、替换及排名提升后的过期操作；封面处理期间暂时禁止切换语言。不修改存储结构、API 或 Secret。
+
+- Added deterministic stale-response tests, visual snapshot isolation, cover-operation tests and a combined workflow covering all five media categories, rank promotion, locale/appearance switching, backup restore, reload and ZIP export. These are automated browser simulations using fixtures; real devices, actual provider behavior and sustained large-draft stress testing remain acceptance tasks.
+  新增过期响应、视觉快照隔离及封面操作测试，以及五大媒体分类、排名提升、语言与外观切换、备份恢复、重新加载及 ZIP 导出的组合流程测试。自动化浏览器使用模拟数据；真实设备、真实数据源和大容量草稿持续压力测试仍需验收。
