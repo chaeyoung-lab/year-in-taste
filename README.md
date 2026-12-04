@@ -10,8 +10,8 @@ Personal annual rankings and poster editor. No account required. Drafts and imag
 
 - Production / 正式站：[Cloudflare Pages](https://year-in-taste.pages.dev/)
 - Static fallback / 纯静态备用站：[GitHub Pages](https://chaeyoung-lab.github.io/year-in-taste/)
-- This README documents development through v0.6.4; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
-  本文档记录至 v0.6.4；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
+- This README documents development through v0.6.5; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
+  本文档记录至 v0.6.5；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
 
 
 ## Deployment / 部署
@@ -231,3 +231,17 @@ Mobile layout and native image sharing depend on browser support. Real iOS Safar
 - TMDB UI requests use zh-CN/en-US/ja-JP based on interface language. New cache keys include operation, language, series ID and season number; miss throttling covers new endpoints. Other providers unchanged. No new secret required. Tests added for query parsing, metadata, cache isolation, lazy loading and language. Actual provider data and mobile visuals require deployment acceptance.
   TMDB 界面请求按界面语言使用 zh-CN/en-US/ja-JP。新缓存 Key 包含操作、语言、剧集 ID 和季度编号；未命中请求限流覆盖新接口。其他数据源不变，无需新增 Secret。新增查询解析、元数据、缓存隔离、按需加载及语言测试。真实数据源返回值及手机端视觉效果需部署后验收。
 
+
+## v0.6.5 — Music ranking & cover resilience / 音乐排序与封面容错
+
+- MusicBrainz song search retrieves up to 100 recordings using a boosted exact phrase plus a broader query in one request. Explicit `title / artist` constraints remain supported. Album and artist search keep their existing limits. A new cache schema invalidates previous MusicBrainz results; other providers retain their existing cache keys.
+  MusicBrainz 歌曲搜索使用短语加权与宽松查询组合，在一次请求中召回最多 100 条录音。保留 `名称 / 艺人` 联合查询，专辑及艺人搜索维持原有限制。更新 MusicBrainz 缓存版本以淘汰旧排序，其他数据源缓存 Key 不变。
+
+- Pure ranking module `functions/lib/music-ranking.js` groups conservative, recognized version suffixes by base title and artist identity. Scores use title match, capped distinct release-group (or edition) and recording counts, official album/single/EP signals, cover/tribute penalties and a small upstream relevance contribution. Explicit artist matches take priority. Prefer a relevant studio/official version; keep up to seven alternative recordings. Compilations are not excluded. This is heuristic ranking, not verified popularity or proof of original authorship; candidates absent from the first 100 cannot be recovered by ranking.
+  独立纯排序模块 `functions/lib/music-ranking.js` 仅处理明确版本后缀，按基础歌名与艺人身份分组。依据标题匹配、设上限的不同发行组（或发行版本）及录音数量、正式专辑/单曲/EP 信号、翻唱或致敬标记惩罚及少量上游相关度加权；明确指定艺人优先。默认选择较匹配的正式录音，最多保留七个可展开版本。不硬过滤合辑。该排序为启发式算法，并非真实热度或原唱证明；前 100 条候选外的作品仍无法通过排序找回。
+
+- Search results across all media categories use fixed-size thumbnail slots and theme-aware placeholders. MusicBrainz returns up to three thumbnail candidates per recording; failed images try the next candidate, and exhausted candidates show a placeholder. Unavailable detail posters are disabled, with a remaining cover or no-cover choice selected if necessary. Full-size export cover acquisition still uses the selected cover and existing failure handling.
+  所有媒体分类的搜索结果使用固定尺寸缩略图及适配主题的占位符。每条 MusicBrainz 录音最多返回三张缩略图候选，失败时依次尝试，全部失败显示占位符。详情中的失效海报禁用，必要时切换剩余候选或无封面选项。高清封面获取仍使用所选封面与现有失败处理。
+
+- No new provider, secret, storage schema or migration. Added offline synthetic ranking and browser regressions; these test behavior, not actual search quality. The live MusicBrainz recording response for Smooth Operator was inaccessible from the development session. Real provider snapshots, Hit@3, response times, cover availability and production Pages module bundling still require verification. ListenBrainz is deliberately deferred to v0.6.6.
+  无新增数据源、Secret、存储 Schema 或迁移。新增离线模拟排序及浏览器回归用例；这些仅验证行为，不证明真实搜索质量。当前开发会话无法读取 Smooth Operator 的 MusicBrainz 实时录音返回。实际数据源快照、Hit@3、响应时间、封面成功率及 Pages 正式环境模块打包仍需验收。ListenBrainz 明确延后至 v0.6.6。
