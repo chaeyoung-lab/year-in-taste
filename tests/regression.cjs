@@ -293,6 +293,21 @@ test('ListenBrainz timeout, rate limits and bad responses degrade without blocki
  assert.equal((await client([id])).size,0);assert.equal(calls,1);now+=1200;mode='limit';assert.equal((await client([id])).size,0);assert.equal(calls,2);
  now+=2000;assert.equal((await client([id])).size,0);assert.equal(calls,2);now+=11000;mode='bad';assert.equal((await client([id])).size,0);now+=1200;mode='ok';assert.equal((await client([id])).get(id),11);assert.equal(calls,4);
 });
+test('ListenBrainz canceled search releases wait and ignores late rate-limit response',async()=>{
+ const {createPopularityClient}=await import(popularityUrl);const id='12345678-1234-1234-1234-123456789abc';let now=5000,calls=0,release,upstreamSignal;
+ const client=createPopularityClient({now:()=>now,timeout:1000,fetcher:async(url,o)=>{calls++;if(calls===1){upstreamSignal=o.signal;return new Promise(r=>{release=r})}return Response.json([{recording_mbid:id,total_user_count:12}])}});
+ const c=new AbortController(),first=client([id],c.signal);c.abort();assert.equal((await first).size,0);assert(upstreamSignal.aborted);
+ now+=1200;release(new Response('',{status:429,headers:{'Retry-After':'60'}}));await new Promise(r=>setTimeout(r,0));
+ assert.equal((await client([id])).get(id),12);assert.equal(calls,2);
+ const stopped=new AbortController();stopped.abort();assert.equal((await client(['12345678-1234-1234-1234-123456789abd'],stopped.signal)).size,0);assert.equal(calls,2);
+});
+test('ListenBrainz deadline ignores late response and does not poison subsequent cooldown',async()=>{
+ const {createPopularityClient}=await import(popularityUrl);const id='12345678-1234-1234-1234-123456789abc';let now=5000,calls=0,release,signal;
+ const client=createPopularityClient({now:()=>now,timeout:25,fetcher:async(url,o)=>{calls++;if(calls===1){signal=o.signal;return new Promise(r=>{release=r})}return Response.json([{recording_mbid:id,total_user_count:7}])}});
+ assert.equal((await client([id])).size,0);assert(signal.aborted);now+=1200;
+ release(new Response('',{status:429,headers:{'X-RateLimit-Reset-In':'300'}}));await new Promise(r=>setTimeout(r,0));
+ assert.equal((await client([id])).get(id),7);assert.equal(calls,2);
+});
 test('Song adapter uses public popularity batch and survives upstream failure',async()=>{
  const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(musicAdapterSource()+'\n// popularity integration').toString('base64'));
  const id=n=>'12345678-1234-1234-1234-'+String(n).padStart(12,'0'),rows=[{id:id(1),title:'Hurt','artist-credit':[{name:'Unknown'}],'first-release-date':'1980'},{id:id(2),title:'Hurt','artist-credit':[{name:'Johnny Cash'}],'first-release-date':'2002'}];let calls=0;const orig=global.fetch;
