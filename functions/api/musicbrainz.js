@@ -6,28 +6,72 @@ const ROOT='https://musicbrainz.org/ws/2/', CAA='https://coverartarchive.org/';
 const UA='YearInTaste/0.6.6 (https://github.com/chaeyoung-lab/year-in-taste)';
 const kinds={song:'recording',album:'release-group',artist:'artist'};
 const json=(x,status=200,extra={})=>new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':status===200?'public, max-age=300':'no-store','x-content-type-options':'nosniff',...extra}});
-let queue=Promise.resolve(),last=0,pending=0,cooldownUntil=0,cooldownStatus=503;const cache=new Map();
+const MIN_INTERVAL=1100,QUEUE_WAIT=4000,METADATA_TIMEOUT=10000;
+let active=false,last=0,pending=0,cooldownUntil=0,cooldownStatus=503;const cache=new Map();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function retryDelay(value,now=Date.now()){if(value==null||!String(value).trim())return 3000;const v=String(value).trim(),ms=/^\d+$/.test(v)?Number(v)*1000:Date.parse(v)-now;return Number.isFinite(ms)?Math.max(1100,ms):3000}
 function limited(source,upstreamStatus,retryAfter){return {status:429,code:'rate_limited',source,upstreamStatus,retryAfter:Math.max(1,Math.ceil(retryAfter/1000))}}
 function cooling(){return limited('musicbrainz_cooldown',cooldownStatus,cooldownUntil-Date.now())}
 async function fetchSafe(url,options={}){const c=new AbortController(),timer=setTimeout(()=>c.abort(),10000);try{return await fetch(url,{...options,redirect:'manual',signal:c.signal})}catch(e){if(c.signal.aborted)throw {code:'upstream_timeout'};throw e}finally{clearTimeout(timer)}}
-async function mb(path,params){
+// Only scalar scheduling state is shared. Every request owns its own timers and I/O.
+function checkCanceled(signal){if(signal?.aborted)throw {code:'upstream_timeout'}}
+async function acquire(signal){
+ const deadline=Date.now()+QUEUE_WAIT;
+ while(true){
+  checkCanceled(signal);
+  const now=Date.now();
+  if(cooldownUntil>now)throw cooling();
+  if(now>=deadline)throw limited('musicbrainz_queue',null,MIN_INTERVAL);
+  const spacing=Math.max(0,last+MIN_INTERVAL-now);
+  if(!active&&!spacing){active=true;return}
+  await sleep(Math.min(deadline-now,active?100:spacing));
+ }
+}
+async function fetchMetadata(url,signal){
+ const c=new AbortController(),abort=()=>c.abort();
+ if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
+ const timer=setTimeout(abort,METADATA_TIMEOUT);
+ try{
+  checkCanceled(c.signal);
+  last=Date.now();
+  const res=await fetch(url,{headers:{'User-Agent':UA,Accept:'application/json'},redirect:'manual',signal:c.signal});
+  const retryAfter=res.headers.get('Retry-After');
+  if([429,503].includes(res.status)){
+   cooldownStatus=res.status;cooldownUntil=Date.now()+retryDelay(retryAfter);
+  }
+  if(!res.ok){try{await res.body?.cancel()}catch(e){}return {status:res.status,retryAfter}}
+  const data=await res.json();checkCanceled(c.signal);
+  return {status:res.status,data};
+ }catch(e){if(c.signal.aborted)throw {code:'upstream_timeout'};throw e}
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
+}
+async function mb(path,params,signal){
  const url=ROOT+path+'?'+new URLSearchParams({...params,fmt:'json'});
  const hit=cache.get(url);if(hit&&hit.until>Date.now())return hit.data;
- if(cooldownUntil>Date.now())throw cooling();if(pending>=8)throw limited('musicbrainz_queue',null,1100);pending++;
- const task=queue.then(async()=>{const again=cache.get(url);if(again&&again.until>Date.now())return again.data;
- if(cooldownUntil>Date.now())throw cooling();
- const wait=Math.max(0,last+1100-Date.now());if(wait)await sleep(wait);last=Date.now();
- let res=await fetchSafe(url,{headers:{'User-Agent':UA,Accept:'application/json'}});
- if([429,503].includes(res.status)){const delay=retryDelay(res.headers.get('Retry-After'));cooldownStatus=res.status;cooldownUntil=Date.now()+delay;
- // Retry once only when explicitly permitted by a short upstream Retry-After, and no other work is queued.
- if(res.headers.has('Retry-After')&&delay<=2500&&pending===1){try{await res.body?.cancel()}catch(e){}await sleep(delay);last=Date.now();res=await fetchSafe(url,{headers:{'User-Agent':UA,Accept:'application/json'}});if(res.ok)cooldownUntil=0;else if([429,503].includes(res.status)){cooldownStatus=res.status;cooldownUntil=Date.now()+retryDelay(res.headers.get('Retry-After'))}}
- if([429,503].includes(res.status))throw limited('musicbrainz_upstream',res.status,cooldownUntil-Date.now());
- }
- if(!res.ok)throw {status:res.status,code:res.status>=300&&res.status<400?'upstream_redirect':undefined};
- const data=await res.json();if(cache.size>=128)cache.delete(cache.keys().next().value);cache.set(url,{data,until:Date.now()+300000});return data;});
- queue=task.catch(()=>{});try{return await task}finally{pending--}
+ checkCanceled(signal);
+ if(cooldownUntil>Date.now())throw cooling();if(pending>=8)throw limited('musicbrainz_queue',null,MIN_INTERVAL);pending++;
+ try{
+  for(let attempt=0;attempt<2;attempt++){
+   await acquire(signal);
+   let res;
+   try{
+    checkCanceled(signal);
+    const again=cache.get(url);if(again&&again.until>Date.now())return again.data;
+    res=await fetchMetadata(url,signal);
+    if(res.status>=200&&res.status<300){
+     if(cache.size>=128)cache.delete(cache.keys().next().value);
+     cache.set(url,{data:res.data,until:Date.now()+300000});return res.data;
+    }
+   }finally{active=false}
+   if([429,503].includes(res.status)){
+    const delay=Math.max(0,cooldownUntil-Date.now());
+    // Preserve the existing single short explicit retry policy; reacquire before retrying.
+    if(attempt===0&&res.retryAfter!==null&&retryDelay(res.retryAfter)<=2500&&pending===1){if(delay)await sleep(delay);continue}
+    throw limited('musicbrainz_upstream',res.status,delay);
+   }
+   throw {status:res.status,code:res.status>=300&&res.status<400?'upstream_redirect':undefined};
+  }
+ }finally{pending--}
 }
 function queryText(q){return q.replace(/[+\-!(){}\[\]^"~*?:\\\/&|]/g,' ').replace(/\s+/g,' ').trim()}
 function buildQuery(raw,kind){
@@ -55,12 +99,12 @@ export async function onRequestGet({request}){
  try{
  if(op==='image')return await image(u.searchParams.get('path'),u.searchParams.get('size'));
  if(op==='search'){const raw=u.searchParams.get('q')||'',parsed=buildQuery(raw,kind);if(!parsed||raw.length>120)return json({error:'invalid_query'},400);
- const data=await mb(kinds[kind],{query:parsed.query,limit:kind==='song'?'100':'15'});const rows=data[kinds[kind]+'s']||[];
+ const data=await mb(kinds[kind],{query:parsed.query,limit:kind==='song'?'100':'15'},request.signal);const rows=data[kinds[kind]+'s']||[];
  let listeners=null;if(kind==='song'){const ids=groupedResults(rows,kind,parsed.q,parsed.artist,'candidates');if(ids.length>1){try{listeners=await popularity(ids)}catch(e){/* Optional signal; preserve baseline search. */}}}
  return json({items:groupedResults(rows,kind,parsed.q,parsed.artist,listeners)})}
  if(op==='detail'){const id=u.searchParams.get('id');if(!uuid(id))return json({error:'invalid_id'},400);
  const inc=kind==='song'?'artist-credits+releases':kind==='album'?'artist-credits':'aliases';
- const data=await mb(kinds[kind]+'/'+id,{inc});return json({item:normalize(data,kind),posters:covers(data,kind)})}
+ const data=await mb(kinds[kind]+'/'+id,{inc},request.signal);return json({item:normalize(data,kind),posters:covers(data,kind)})}
  return json({error:'invalid_operation'},400);
  }catch(e){const code=e?.status===429||e?.status===503?'rate_limited':e?.status===404?'not_found':e?.code||'upstream_unavailable';return json({error:code,...(code==='rate_limited'?{rateLimitSource:e?.source||'musicbrainz_upstream',...(Number.isInteger(e?.upstreamStatus)?{upstreamStatus:e.upstreamStatus}:{}),retryAfter:e?.retryAfter||3}:{})},code==='rate_limited'?429:code==='not_found'?404:502,code==='rate_limited'?{'Retry-After':String(e?.retryAfter||3)}:{})}
 }
