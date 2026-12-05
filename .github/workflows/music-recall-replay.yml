@@ -1,0 +1,37 @@
+name: Offline music recall replay
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Completed recall probe run ID
+        required: true
+        default: '47343940064'
+  pull_request:
+    paths:
+      - 'tests/music-recall-replay.mjs'
+      - '.github/workflows/music-recall-replay.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/music-recall-replay.mjs --self-test
+      - uses: actions/download-artifact@v4
+        with:
+          name: music-recall-probe
+          path: captured
+          run-id: ${{ inputs.source_run || '47343940064' }}
+          github-token: ${{ github.token }}
+      - run: node tests/music-recall-replay.mjs captured/music-recall-probe.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-recall-replay
+          path: music-recall-replay.json
+          retention-days: 14
