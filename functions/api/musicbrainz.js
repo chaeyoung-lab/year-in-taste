@@ -35,11 +35,11 @@ async function fetchMetadata(url,signal){
   checkCanceled(c.signal);
   last=Date.now();
   const res=await fetch(url,{headers:{'User-Agent':UA,Accept:'application/json'},redirect:'manual',signal:c.signal});
-  const retryAfter=res.headers.get('Retry-After');
+  const retryAfter=res.headers.get('Retry-After'),delay=retryDelay(retryAfter);
   if([429,503].includes(res.status)){
-   cooldownStatus=res.status;cooldownUntil=Date.now()+retryDelay(retryAfter);
+   cooldownStatus=res.status;cooldownUntil=Date.now()+delay;
   }
-  if(!res.ok){try{await res.body?.cancel()}catch(e){}return {status:res.status,retryAfter}}
+  if(!res.ok){try{await res.body?.cancel()}catch(e){}return {status:res.status,retryAfter,delay}}
   const data=await res.json();checkCanceled(c.signal);
   return {status:res.status,data};
  }catch(e){if(c.signal.aborted)throw {code:'upstream_timeout'};throw e}
@@ -66,7 +66,7 @@ async function mb(path,params,signal){
    if([429,503].includes(res.status)){
     const delay=Math.max(0,cooldownUntil-Date.now());
     // Preserve the existing single short explicit retry policy; reacquire before retrying.
-    if(attempt===0&&res.retryAfter!==null&&retryDelay(res.retryAfter)<=2500&&pending===1){if(delay)await sleep(delay);continue}
+    if(attempt===0&&res.retryAfter!==null&&res.delay<=2500&&pending===1){if(delay)await sleep(delay);continue}
     throw limited('musicbrainz_upstream',res.status,delay);
    }
    throw {status:res.status,code:res.status>=300&&res.status<400?'upstream_redirect':undefined};
