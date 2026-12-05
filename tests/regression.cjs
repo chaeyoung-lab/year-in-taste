@@ -344,3 +344,57 @@ test('backup import guards against edits, replacement and storage conflict durin
  const canceled=build();canceled.cancel();assert.equal(await canceled.importBackup({text:async()=>data}),false);assert.equal(canceled.state.name,'original');
  const blocked=build();blocked.conflict();assert.equal(await blocked.importBackup({text:async()=>{throw Error('must not read')}}),false);assert.equal(blocked.state.name,'original');
 });
+
+
+test('MusicBrainz concurrent requests enforce actual start spacing and serialize metadata reads',async()=>{
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(musicAdapterSource()+'\n// queue spacing').toString('base64'))).onRequestGet;
+ const orig=global.fetch,starts=[];let active=0,maxActive=0;
+ global.fetch=async()=>{starts.push(Date.now());active++;maxActive=Math.max(maxActive,active);return {ok:true,status:200,headers:new Headers(),json:async()=>{await new Promise(r=>setTimeout(r,30));active--;return {artists:[]}}}};
+ try{
+  const call=q=>handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q='+q)});
+  const responses=await Promise.all([call('a'),call('b'),call('c')]);assert(responses.every(r=>r.status===200));assert.equal(starts.length,3);assert.equal(maxActive,1);
+  for(let i=1;i<starts.length;i++)assert(starts[i]-starts[i-1]>=1100);
+ }finally{global.fetch=orig}
+});
+test('MusicBrainz waiting requests time out without occupying future slots',async()=>{
+ const src=musicAdapterSource().replace('QUEUE_WAIT=4000','QUEUE_WAIT=40').replace('MIN_INTERVAL=1100','MIN_INTERVAL=20');
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(src+'\n// queue deadline').toString('base64'))).onRequestGet;
+ const orig=global.fetch;let release,calls=0;
+ global.fetch=async()=>{calls++;if(calls===1)await new Promise(r=>{release=r});return Response.json({artists:[]})};
+ const call=q=>handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q='+q)});
+ try{
+  const first=call('a');while(!release)await Promise.resolve();
+  const busy=await call('b');assert.equal(busy.status,429);assert.equal((await busy.json()).rateLimitSource,'musicbrainz_queue');assert.equal(calls,1);
+  release();assert.equal((await first).status,200);assert.equal((await call('c')).status,200);assert.equal(calls,2);
+ }finally{release?.();global.fetch=orig}
+});
+test('MusicBrainz waiting request rechecks cooldown before sending upstream I/O',async()=>{
+ const src=musicAdapterSource().replace('MIN_INTERVAL=1100','MIN_INTERVAL=20');
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(src+'\n// queued cooldown').toString('base64'))).onRequestGet;
+ const orig=global.fetch;let release,calls=0;
+ global.fetch=async()=>{calls++;await new Promise(r=>{release=r});return new Response('',{status:503,headers:{'Retry-After':'20'}})};
+ const call=q=>handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q='+q)});
+ try{
+  const first=call('a');while(!release)await Promise.resolve();const second=call('b');release();
+  assert.equal((await first).status,429);const blocked=await second;assert.equal(blocked.status,429);assert.equal((await blocked.json()).rateLimitSource,'musicbrainz_cooldown');assert.equal(calls,1);
+ }finally{release?.();global.fetch=orig}
+});
+test('MusicBrainz metadata timeout remains active during response body parsing',async()=>{
+ const src=musicAdapterSource().replace('METADATA_TIMEOUT=10000','METADATA_TIMEOUT=30').replace('MIN_INTERVAL=1100','MIN_INTERVAL=20');
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(src+'\n// metadata body timeout').toString('base64'))).onRequestGet;
+ const orig=global.fetch;let calls=0;
+ global.fetch=async(url,{signal})=>{calls++;if(calls>1)return Response.json({artists:[]});return {ok:true,status:200,headers:new Headers(),json:()=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}))}};
+ const call=q=>handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q='+q)});
+ try{const response=await call('a');assert.equal(response.status,502);assert.equal((await response.json()).error,'upstream_timeout');assert.equal((await call('b')).status,200)}finally{global.fetch=orig}
+});
+test('MusicBrainz canceled queued request does not send an upstream request',async()=>{
+ const src=musicAdapterSource().replace('MIN_INTERVAL=1100','MIN_INTERVAL=20');
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(src+'\n// queue cancellation').toString('base64'))).onRequestGet;
+ const orig=global.fetch;let release,calls=0;
+ global.fetch=async()=>{calls++;if(calls===1)await new Promise(r=>{release=r});return Response.json({artists:[]})};
+ try{
+  const first=handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q=a')});while(!release)await Promise.resolve();
+  const c=new AbortController(),second=handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q=b',{signal:c.signal})});c.abort();release();
+  assert.equal((await first).status,200);assert.equal((await second).status,502);assert.equal(calls,1);
+ }finally{release?.();global.fetch=orig}
+});
