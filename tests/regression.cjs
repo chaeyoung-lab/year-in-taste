@@ -66,6 +66,81 @@ const media=new Function('KEY',model+'return {MEDIA,mediaCategory,inferCategory,
 test('five defaults plus custom and legacy category inference',()=>{assert.deepEqual(Object.keys(media.MEDIA),['movie','series','game','music','book','custom']);assert.equal(media.inferCategory({label:'年度剧集'}),'series');assert.equal(media.inferCategory({en:'ALBUM OF THE YEAR'}),'music');assert.equal(media.inferCategory({label:'年度威士忌'}),'custom');assert.equal(media.mediaCategory('__proto__'),'custom')});
 test('legacy imported rankings and metadata still restore after removal of batch UI',()=>{const restored=media.clean({schemaVersion:2,awards:[{label:'Games',category:'game',title:'A',by:'Studio',ranking:[{title:'B',by:''},{title:'C',by:''},{title:'D',by:''}]},{label:'Books',category:'book',title:'A',media:{source:'openlibrary',sourceId:'OL1W',originalTitle:'A',year:2020}}]}).awards;assert.equal(restored[0].category,'game');assert.deepEqual(restored[0].ranking.map(x=>x.title),['B','C','D']);assert.equal(restored[1].media.sourceId,'OL1W');assert.equal(restored[1].media.year,2020);assert.equal(media.cleanMedia({source:'unknown',year:99999}).source,'manual');assert.equal(media.cleanMedia({year:99999}).year,null)});
 
+
+test('TMDB, IGDB and Open Library retain timeout during metadata body read',async()=>{
+ const orig=global.fetch;
+ const specs=[
+  ['tmdb','op=search&type=movie&q=A',{TMDB_ACCESS_TOKEN:'test'}],
+  ['igdb','op=search&q=A',{IGDB_CLIENT_ID:'test',IGDB_CLIENT_SECRET:'secret'}],
+  ['openlibrary','op=search&q=A',{}]
+ ];
+ try{for(const [name,q,env] of specs){
+  const src=fs.readFileSync('functions/api/'+name+'.js','utf8').replace('setTimeout(()=>controller.abort(),10000)','setTimeout(()=>controller.abort(),30)');
+  const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// body deadline').toString('base64'));
+  let aborted=false;
+  global.fetch=async(url,{signal})=>{
+   if(new URL(url).hostname==='id.twitch.tv')return Response.json({access_token:'token',expires_in:3600});
+   return new Response(new ReadableStream({start(c){signal.addEventListener('abort',()=>{aborted=true;c.error(Error('aborted'))},{once:true})}}),{headers:{'content-type':'application/json'}});
+  };
+  const r=await onRequestGet({request:new Request('https://example.test/api/'+name+'?'+q),env});
+  assert.equal(r.status,502,name);assert.equal((await r.json()).error,'upstream_timeout',name);assert(aborted,name);
+ }}finally{global.fetch=orig}
+});
+test('Provider image streams reject oversized bodies early without trusting Content-Length',async()=>{
+ const orig=global.fetch;
+ const specs=[['tmdb','%2Fgood.jpg',{TMDB_ACCESS_TOKEN:'test'}],['igdb','co123',{IGDB_CLIENT_ID:'test',IGDB_CLIENT_SECRET:'secret'}],['openlibrary','book%3A123',{}]];
+ try{for(const [name,path,env] of specs){
+  const src=fs.readFileSync('functions/api/'+name+'.js','utf8');
+  const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// bounded image stream').toString('base64'));
+  let pulled=0,canceled=false;
+  global.fetch=async()=>new Response(new ReadableStream({pull(c){pulled++;c.enqueue(new Uint8Array(3000000));if(pulled>=4)c.close()},cancel(){canceled=true}}),{headers:{'content-type':'image/jpeg'}});
+  const r=await onRequestGet({request:new Request('https://example.test/api/'+name+'?op=image&path='+path),env});
+  assert.equal(r.status,413,name);assert.equal((await r.json()).error,'image_too_large',name);assert(canceled,name);assert(pulled<4,name);
+ }}finally{global.fetch=orig}
+});
+test('Provider image body stalls time out after response headers',async()=>{
+ const orig=global.fetch;
+ const specs=[['tmdb','%2Fgood.jpg',{TMDB_ACCESS_TOKEN:'test'}],['igdb','co123',{IGDB_CLIENT_ID:'test',IGDB_CLIENT_SECRET:'secret'}],['openlibrary','book%3A123',{}]];
+ try{for(const [name,path,env] of specs){
+  const src=fs.readFileSync('functions/api/'+name+'.js','utf8').replace('setTimeout(()=>controller.abort(),10000)','setTimeout(()=>controller.abort(),30)');
+  const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// image body deadline').toString('base64'));
+  global.fetch=async(url,{signal})=>new Response(new ReadableStream({start(c){signal.addEventListener('abort',()=>c.error(Error('aborted')),{once:true})}}),{headers:{'content-type':'image/jpeg'}});
+  const r=await onRequestGet({request:new Request('https://example.test/api/'+name+'?op=image&path='+path),env});
+  assert.equal(r.status,502,name);assert.equal((await r.json()).error,'upstream_timeout',name);
+ }}finally{global.fetch=orig}
+});
+
+test('IGDB concurrent cold requests use one OAuth token and preserve actual API spacing',async()=>{
+ const src=fs.readFileSync('functions/api/igdb.js','utf8');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// concurrent OAuth').toString('base64'));
+ const env={IGDB_CLIENT_ID:'test',IGDB_CLIENT_SECRET:'secret'},orig=global.fetch,starts=[];let tokens=0;
+ global.fetch=async url=>{if(new URL(url).hostname==='id.twitch.tv'){tokens++;await new Promise(r=>setTimeout(r,30));return Response.json({access_token:'token',expires_in:3600})}starts.push(Date.now());return Response.json([{id:1,name:'Game'}])};
+ const call=id=>onRequestGet({request:new Request('https://example.test/api/igdb?op=detail&id='+id),env});
+ try{const results=await Promise.all([call(1),call(2),call(3)]);assert(results.every(r=>r.status===200));assert.equal(tokens,1);assert.equal(starts.length,3);for(let i=1;i<starts.length;i++)assert(starts[i]-starts[i-1]>=300)}finally{global.fetch=orig}
+});
+test('IGDB queue deadline releases pending count and does not send rejected work',async()=>{
+ const src=fs.readFileSync('functions/api/igdb.js','utf8').replace('QUEUE_WAIT=4000','QUEUE_WAIT=40').replace('MIN_INTERVAL=300','MIN_INTERVAL=10');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// bounded queue').toString('base64'));
+ const env={IGDB_CLIENT_ID:'test',IGDB_CLIENT_SECRET:'secret'},orig=global.fetch;let release,calls=0;
+ global.fetch=async url=>{if(new URL(url).hostname==='id.twitch.tv')return Response.json({access_token:'token',expires_in:3600});calls++;if(calls===1)await new Promise(r=>{release=r});return Response.json([{id:1,name:'Game'}])};
+ const call=id=>onRequestGet({request:new Request('https://example.test/api/igdb?op=detail&id='+id),env});
+ try{const first=call(1);while(!release)await Promise.resolve();assert.equal((await call(2)).status,429);assert.equal(calls,1);release();assert.equal((await first).status,200);assert.equal((await call(3)).status,200);assert.equal(calls,2)}finally{release?.();global.fetch=orig}
+});
+test('Open Library concurrent metadata requests respect actual dispatch spacing',async()=>{
+ const src=fs.readFileSync('functions/api/openlibrary.js','utf8');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// actual spacing').toString('base64'));
+ const orig=global.fetch,starts=[];
+ global.fetch=async()=>{starts.push(Date.now());return Response.json({docs:[]})};
+ const call=q=>onRequestGet({request:new Request('https://example.test/api/openlibrary?q='+q),env:{}});
+ try{const results=await Promise.all([call('a'),call('b'),call('c')]);assert(results.every(r=>r.status===200));assert.equal(starts.length,3);for(let i=1;i<starts.length;i++)assert(starts[i]-starts[i-1]>=1100)}finally{global.fetch=orig}
+});
+test('Open Library rejects queue waits beyond deadline and canceled work without sending',async()=>{
+ const src=fs.readFileSync('functions/api/openlibrary.js','utf8').replace('QUEUE_WAIT=4000','QUEUE_WAIT=30').replace('MIN_INTERVAL=1100','MIN_INTERVAL=100');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// queue guards').toString('base64'));
+ const orig=global.fetch;let calls=0;global.fetch=async()=>{calls++;return Response.json({docs:[]})};
+ const call=(q,signal)=>onRequestGet({request:new Request('https://example.test/api/openlibrary?q='+q,{signal}),env:{}});
+ try{assert.equal((await call('a')).status,200);assert.equal((await call('b')).status,429);const c=new AbortController();const waiting=call('c',c.signal);c.abort();assert.equal((await waiting).status,502);assert.equal(calls,1);await new Promise(r=>setTimeout(r,110));assert.equal((await call('d')).status,200);assert.equal(calls,2)}finally{global.fetch=orig}
+});
 test('TMDB server: no key, validation, normalized search, detail, poster and upstream errors',async()=>{
  const src=fs.readFileSync('functions/api/tmdb.js','utf8');
  const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
