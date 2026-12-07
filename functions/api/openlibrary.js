@@ -10,9 +10,9 @@ const cover=x=>Number.isSafeInteger(x)&&x>0?'book:'+x:null;
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':status===200?'public, max-age=300':'no-store','x-content-type-options':'nosniff'}});
 const QUEUE_WAIT=4000,MIN_INTERVAL=1100;
 let last=0,pending=0;const cache=new Map();
-async function safe(url,options,consume){
+async function safe(url,options,consume,onDispatch){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);let res;
- try{res=await fetch(url,{...options,redirect:'manual',signal:controller.signal});return await consume(res)}
+ try{const flight=fetch(url,{...options,redirect:'manual',signal:controller.signal});onDispatch?.();res=await flight;return await consume(res)}
  catch(e){if(controller.signal.aborted)throw {code:'upstream_timeout'};if(!res)throw {code:'upstream_network_error'};throw e}
  finally{clearTimeout(timer);if(res?.body&&!res.bodyUsed&&!res.body.locked){try{await res.body.cancel()}catch(e){}}}
 }
@@ -37,14 +37,14 @@ async function ol(path,params={},env={},signal){
   if(again&&again.until>now)return again.data;
   if(now>=deadline)throw {status:429};
   const wait=Math.max(0,last+MIN_INTERVAL-now);
-  if(!wait){last=now;break}
+  if(!wait)break;
   await new Promise(r=>setTimeout(r,Math.min(wait,deadline-now)));
  }
  const data=await safe(url,{headers:{'User-Agent':userAgent(env),Accept:'application/json'}},async res=>{
  if(!res.ok)throw {status:res.status,code:res.status>=300&&res.status<400?'upstream_redirect':res.status===401||res.status===403?'upstream_forbidden':undefined};
  let value;try{value=await res.json()}catch(e){throw {code:'upstream_invalid_json',status:res.status}}
  if(!value||typeof value!=='object'||Array.isArray(value))throw {code:'upstream_invalid_json',status:res.status};return value;
- });
+ },()=>{last=Date.now()});
  if(cache.size>=128)cache.delete(cache.keys().next().value);cache.set(url,{data,until:Date.now()+300000});return data;
  }finally{pending--}
 }

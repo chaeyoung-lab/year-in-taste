@@ -38,8 +38,8 @@ async function fetchMetadata(url,signal){
  const timer=setTimeout(abort,METADATA_TIMEOUT);
  try{
   checkCanceled(c.signal);
-  last=Date.now();
-  const res=await fetch(url,{headers:{'User-Agent':UA,Accept:'application/json'},redirect:'manual',signal:c.signal});
+  const flight=fetch(url,{headers:{'User-Agent':UA,Accept:'application/json'},redirect:'manual',signal:c.signal});
+  last=Date.now();const res=await flight;
   const retryAfter=res.headers.get('Retry-After'),delay=retryDelay(retryAfter);
   if([429,503].includes(res.status)){
    cooldownStatus=res.status;cooldownUntil=Date.now()+delay;

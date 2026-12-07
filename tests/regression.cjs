@@ -114,7 +114,7 @@ test('IGDB concurrent cold requests use one OAuth token and preserve actual API 
  const src=fs.readFileSync('functions/api/igdb.js','utf8');
  const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// concurrent OAuth').toString('base64'));
  const env={IGDB_CLIENT_ID:'test',IGDB_CLIENT_SECRET:'secret'},orig=global.fetch,starts=[];let tokens=0;
- global.fetch=async url=>{if(new URL(url).hostname==='id.twitch.tv'){tokens++;await new Promise(r=>setTimeout(r,30));return Response.json({access_token:'token',expires_in:3600})}starts.push(Date.now());return Response.json([{id:1,name:'Game'}])};
+ global.fetch=async url=>{if(new URL(url).hostname==='id.twitch.tv'){tokens++;await new Promise(r=>setTimeout(r,30));return Response.json({access_token:'token',expires_in:3600})}if(!starts.length){const until=Date.now()+20;while(Date.now()<until){/* simulate synchronous dispatch overhead */}}starts.push(Date.now());return Response.json([{id:1,name:'Game'}])};
  const call=id=>onRequestGet({request:new Request('https://example.test/api/igdb?op=detail&id='+id),env});
  try{const results=await Promise.all([call(1),call(2),call(3)]);assert(results.every(r=>r.status===200));assert.equal(tokens,1);assert.equal(starts.length,3);for(let i=1;i<starts.length;i++)assert(starts[i]-starts[i-1]>=300)}finally{global.fetch=orig}
 });
