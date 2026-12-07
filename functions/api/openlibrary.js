@@ -9,7 +9,20 @@ const yr=x=>{let y=Number(x);return Number.isInteger(y)&&y>=1000&&y<=2200?y:null
 const cover=x=>Number.isSafeInteger(x)&&x>0?'book:'+x:null;
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':status===200?'public, max-age=300':'no-store','x-content-type-options':'nosniff'}});
 let last=0,pending=0;const cache=new Map();
-async function safe(url,options={}){const c=new AbortController(),timer=setTimeout(()=>c.abort(),10000);try{return await fetch(url,{...options,redirect:'manual',signal:c.signal})}catch(e){if(c.signal.aborted)throw {code:'upstream_timeout'};throw {code:'upstream_network_error'}}finally{clearTimeout(timer)}}
+async function safe(url,options,consume){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);let res;
+ try{res=await fetch(url,{...options,redirect:'manual',signal:controller.signal});return await consume(res)}
+ catch(e){if(controller.signal.aborted)throw {code:'upstream_timeout'};if(!res)throw {code:'upstream_network_error'};throw e}
+ finally{clearTimeout(timer);if(res?.body&&!res.bodyUsed&&!res.body.locked){try{await res.body.cancel()}catch(e){}}}
+}
+async function readImage(res,mime){
+ const limit=5000000;
+ if(Number(res.headers.get('content-length'))>limit)return json({error:'image_too_large'},413);
+ if(!res.body)return json({error:'image_unavailable'},502);
+ const reader=res.body.getReader(),parts=[];let total=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();return json({error:'image_too_large'},413)}parts.push(value)}}finally{reader.releaseLock()}
+ return new Response(new Blob(parts),{headers:{'content-type':mime,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}});
+}
 async function ol(path,params={},env={}){
  const url=ROOT+path+'?'+new URLSearchParams(params),hit=cache.get(url);if(hit&&hit.until>Date.now())return hit.data;
  if(pending>=8)throw {status:429};pending++;
@@ -17,10 +30,11 @@ async function ol(path,params={},env={}){
  // Reserve a slot but execute fetch inside the current request, not a shared I/O promise.
  const slot=Math.max(Date.now(),last+1100);last=slot;const wait=slot-Date.now();if(wait>0)await new Promise(r=>setTimeout(r,wait));
  const again=cache.get(url);if(again&&again.until>Date.now())return again.data;
- const res=await safe(url,{headers:{'User-Agent':userAgent(env),Accept:'application/json'}});
+ const data=await safe(url,{headers:{'User-Agent':userAgent(env),Accept:'application/json'}},async res=>{
  if(!res.ok)throw {status:res.status,code:res.status>=300&&res.status<400?'upstream_redirect':res.status===401||res.status===403?'upstream_forbidden':undefined};
- let data;try{data=await res.json()}catch(e){throw {code:'upstream_invalid_json',status:res.status}}
- if(!data||typeof data!=='object'||Array.isArray(data))throw {code:'upstream_invalid_json',status:res.status};
+ let value;try{value=await res.json()}catch(e){throw {code:'upstream_invalid_json',status:res.status}}
+ if(!value||typeof value!=='object'||Array.isArray(value))throw {code:'upstream_invalid_json',status:res.status};return value;
+ });
  if(cache.size>=128)cache.delete(cache.keys().next().value);cache.set(url,{data,until:Date.now()+300000});return data;
  }finally{pending--}
 }
@@ -30,12 +44,16 @@ function allowed(u){return u.protocol==='https:'&&!u.username&&!u.password&&!u.p
 async function image(path,size){
  let m=/^(book|author):(.+)$/.exec(path||'');if(!m||!(m[1]==='book'?/^[1-9]\d{0,11}$/.test(m[2]):authorId(m[2])))return json({error:'invalid_image'},400);
  let url=new URL(COV+(m[1]==='book'?'/b/id/':'/a/olid/')+m[2]+'-'+(size==='thumb'?'M':'L')+'.jpg?default=false');
- for(let i=0;i<4;i++){const res=await safe(url.toString());if(res.status>=300&&res.status<400){let loc=res.headers.get('location');if(!loc)break;url=new URL(loc,url);if(!allowed(url))break;continue}
- if(!res.ok)return json({error:'image_unavailable'},res.status===404?404:502);
- const mime=(res.headers.get('content-type')||'').split(';')[0];if(!['image/jpeg','image/png','image/webp'].includes(mime)||!res.body)break;
- const limit=5000000;if(Number(res.headers.get('content-length'))>limit)return json({error:'image_too_large'},413);
- const reader=res.body.getReader(),parts=[];let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();return json({error:'image_too_large'},413)}parts.push(value)}
- return new Response(new Blob(parts),{headers:{'content-type':mime,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}})}
+ for(let i=0;i<4;i++){
+ const result=await safe(url.toString(),{},async res=>{
+ if(res.status>=300&&res.status<400)return {location:res.headers.get('location')};
+ if(!res.ok)return {response:json({error:'image_unavailable'},res.status===404?404:502)};
+ const mime=(res.headers.get('content-type')||'').split(';')[0];
+ if(!['image/jpeg','image/png','image/webp'].includes(mime))return {response:json({error:'image_unavailable'},502)};
+ return {response:await readImage(res,mime)};
+ });
+ if(result.response)return result.response;if(!result.location)break;url=new URL(result.location,url);if(!allowed(url))break;
+ }
  return json({error:'image_unavailable'},502)
 }
 export async function onRequestGet({request,env={}}){
