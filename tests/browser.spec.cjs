@@ -381,6 +381,8 @@ test('IME composition cancels stale searches and submits only committed text',as
 test('Temporary image canvases release backing stores on success and failure',async({page})=>{
  await ready(page);
  const result=await page.evaluate(async()=>{
+  // Isolate the explicitly tested operations from the initial debounced preview.
+  clearTimeout(previewTimer);renderSeq++;
   const original=document.createElement.bind(document),created=[];
   let fail=null;
   document.createElement=function(tag,...args){
@@ -397,7 +399,7 @@ test('Temporary image canvases release backing stores on success and failure',as
    const before=created.length;let failed=false;
    try{await operation()}catch(e){failed=true}
    const canvases=created.slice(before);
-   return {failed,shouldFail,count:canvases.length,released:canvases.every(c=>c.width===1&&c.height===1)};
+   return {failed,shouldFail,count:canvases.length,sizes:canvases.map(c=>[c.width,c.height]),released:canvases.every(c=>c.width===1&&c.height===1)};
   }
   try{
    const output=[];
@@ -412,5 +414,5 @@ test('Temporary image canvases release backing stores on success and failure',as
   }finally{document.createElement=original}
  });
  expect(result).toHaveLength(7);
- for(const r of result){expect(r.count).toBeGreaterThan(0);expect(r.failed).toBe(r.shouldFail);expect(r.released).toBe(true)}
+ for(const r of result){expect(r.count).toBeGreaterThan(0);expect(r.failed).toBe(r.shouldFail);expect(r.released,JSON.stringify(r)).toBe(true)}
 });
