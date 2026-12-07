@@ -110,7 +110,7 @@ export async function onRequestGet({request}){
  if(op==='image')return await image(u.searchParams.get('path'),u.searchParams.get('size'));
  if(op==='search'){const raw=u.searchParams.get('q')||'',parsed=buildQuery(raw,kind);if(!parsed||raw.length>120)return json({error:'invalid_query'},400);
  const data=await mb(kinds[kind],{query:parsed.query,limit:kind==='song'?'100':'15'},request.signal);const rows=data[kinds[kind]+'s']||[];
- let listeners=null;if(kind==='song'){const ids=groupedResults(rows,kind,parsed.q,parsed.artist,'candidates');if(ids.length>1){try{listeners=await popularity(ids)}catch(e){/* Optional signal; preserve baseline search. */}}}
+ let listeners=null;if(kind==='song'){const ids=groupedResults(rows,kind,parsed.q,parsed.artist,'candidates');if(ids.length>1){try{listeners=await popularity(ids,request.signal)}catch(e){/* Optional signal; preserve baseline search. */}}}
  return json({items:groupedResults(rows,kind,parsed.q,parsed.artist,listeners)})}
  if(op==='detail'){const id=u.searchParams.get('id');if(!uuid(id))return json({error:'invalid_id'},400);
  const inc=kind==='song'?'artist-credits+releases':kind==='album'?'artist-credits':'aliases';
