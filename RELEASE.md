@@ -41,7 +41,7 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 - [x] PR #27 合并（`63857eb`）。
 - [ ] PR #27 合并后 main 回归及部署验证。
 - [ ] 异步渲染、Canvas 释放、连续图片导出及过期操作。PR #28 已提交临时图片画布释放修复与异常回归，待 CI；视频另行检查。
-- [ ] 视频生成、取消、重试、缓存、资源释放及异常恢复。
+- [ ] 视频生成、取消、重试、缓存、资源释放及异常恢复。PR #29 已提交录制取消、停止事件超时及帧异常修复，待 CI；真实编码与缓存恢复仍需验证。
 - [ ] 中英日混合内容、语言切换及移动端交互。
 - [ ] 其他前端事件监听、对象 URL、计时器生命周期。
 
@@ -115,3 +115,5 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 - [Merged main regression](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945574520) and [Pages workflow](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945572468).
 - [PR #27: IME composition](https://github.com/chaeyoung-lab/year-in-taste/pull/27), [pre-merge QA](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945903165): passed; merged at `63857eb`.
 - [PR #28: temporary image canvas release](https://github.com/chaeyoung-lab/year-in-taste/pull/28): awaiting regression. Real iPhone memory measurements not yet performed.
+
+- [PR #29: video recorder lifecycle](https://github.com/chaeyoung-lab/year-in-taste/pull/29): pending CI; synthetic recorder tests do not establish real-device encoding compatibility.
