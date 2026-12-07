@@ -114,7 +114,7 @@ test('IGDB concurrent cold requests use one OAuth token and preserve actual API 
  const src=fs.readFileSync('functions/api/igdb.js','utf8');
  const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// concurrent OAuth').toString('base64'));
  const env={IGDB_CLIENT_ID:'test',IGDB_CLIENT_SECRET:'secret'},orig=global.fetch,starts=[];let tokens=0;
- global.fetch=async url=>{if(new URL(url).hostname==='id.twitch.tv'){tokens++;await new Promise(r=>setTimeout(r,30));return Response.json({access_token:'token',expires_in:3600})}starts.push(Date.now());return Response.json([{id:1,name:'Game'}])};
+ global.fetch=async url=>{if(new URL(url).hostname==='id.twitch.tv'){tokens++;await new Promise(r=>setTimeout(r,30));return Response.json({access_token:'token',expires_in:3600})}if(!starts.length){const until=Date.now()+20;while(Date.now()<until){/* simulate synchronous dispatch overhead */}}starts.push(Date.now());return Response.json([{id:1,name:'Game'}])};
  const call=id=>onRequestGet({request:new Request('https://example.test/api/igdb?op=detail&id='+id),env});
  try{const results=await Promise.all([call(1),call(2),call(3)]);assert(results.every(r=>r.status===200));assert.equal(tokens,1);assert.equal(starts.length,3);for(let i=1;i<starts.length;i++)assert(starts[i]-starts[i-1]>=300)}finally{global.fetch=orig}
 });
@@ -433,4 +433,72 @@ test('backup import guards against edits, replacement and storage conflict durin
  const bad=build();assert.equal(await bad.importBackup({text:async()=>'{bad'}),false);assert.equal(bad.state.name,'original');
  const canceled=build();canceled.cancel();assert.equal(await canceled.importBackup({text:async()=>data}),false);assert.equal(canceled.state.name,'original');
  const blocked=build();blocked.conflict();assert.equal(await blocked.importBackup({text:async()=>{throw Error('must not read')}}),false);assert.equal(blocked.state.name,'original');
+});
+
+
+test('MusicBrainz concurrent requests enforce actual start spacing and serialize metadata reads',async()=>{
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(musicAdapterSource()+'\n// queue spacing').toString('base64'))).onRequestGet;
+ const orig=global.fetch,starts=[];let active=0,maxActive=0;
+ global.fetch=async()=>{starts.push(Date.now());active++;maxActive=Math.max(maxActive,active);return {ok:true,status:200,headers:new Headers(),json:async()=>{await new Promise(r=>setTimeout(r,30));active--;return {artists:[]}}}};
+ try{
+  const call=q=>handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q='+q)});
+  const responses=await Promise.all([call('a'),call('b'),call('c')]);assert(responses.every(r=>r.status===200));assert.equal(starts.length,3);assert.equal(maxActive,1);
+  for(let i=1;i<starts.length;i++)assert(starts[i]-starts[i-1]>=1100);
+ }finally{global.fetch=orig}
+});
+test('MusicBrainz waiting requests time out without occupying future slots',async()=>{
+ const src=musicAdapterSource().replace('QUEUE_WAIT=4000','QUEUE_WAIT=40').replace('MIN_INTERVAL=1100','MIN_INTERVAL=20');
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(src+'\n// queue deadline').toString('base64'))).onRequestGet;
+ const orig=global.fetch;let release,calls=0;
+ global.fetch=async()=>{calls++;if(calls===1)await new Promise(r=>{release=r});return Response.json({artists:[]})};
+ const call=q=>handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q='+q)});
+ try{
+  const first=call('a');while(!release)await Promise.resolve();
+  const busy=await call('b');assert.equal(busy.status,429);assert.equal((await busy.json()).rateLimitSource,'musicbrainz_queue');assert.equal(calls,1);
+  release();assert.equal((await first).status,200);assert.equal((await call('c')).status,200);assert.equal(calls,2);
+ }finally{release?.();global.fetch=orig}
+});
+test('MusicBrainz waiting request rechecks cooldown before sending upstream I/O',async()=>{
+ const src=musicAdapterSource().replace('MIN_INTERVAL=1100','MIN_INTERVAL=20');
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(src+'\n// queued cooldown').toString('base64'))).onRequestGet;
+ const orig=global.fetch;let release,calls=0;
+ global.fetch=async()=>{calls++;await new Promise(r=>{release=r});return new Response('',{status:503,headers:{'Retry-After':'20'}})};
+ const call=q=>handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q='+q)});
+ try{
+  const first=call('a');while(!release)await Promise.resolve();const second=call('b');release();
+  assert.equal((await first).status,429);const blocked=await second;assert.equal(blocked.status,429);assert.equal((await blocked.json()).rateLimitSource,'musicbrainz_cooldown');assert.equal(calls,1);
+ }finally{release?.();global.fetch=orig}
+});
+test('MusicBrainz metadata timeout remains active during response body parsing',async()=>{
+ const src=musicAdapterSource().replace('METADATA_TIMEOUT=10000','METADATA_TIMEOUT=30').replace('MIN_INTERVAL=1100','MIN_INTERVAL=20');
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(src+'\n// metadata body timeout').toString('base64'))).onRequestGet;
+ const orig=global.fetch;let calls=0;
+ global.fetch=async(url,{signal})=>{calls++;if(calls>1)return Response.json({artists:[]});return {ok:true,status:200,headers:new Headers(),json:()=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}))}};
+ const call=q=>handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q='+q)});
+ try{const response=await call('a');assert.equal(response.status,502);assert.equal((await response.json()).error,'upstream_timeout');assert.equal((await call('b')).status,200)}finally{global.fetch=orig}
+});
+test('MusicBrainz canceled queued request does not send an upstream request',async()=>{
+ const src=musicAdapterSource().replace('MIN_INTERVAL=1100','MIN_INTERVAL=20');
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(src+'\n// queue cancellation').toString('base64'))).onRequestGet;
+ const orig=global.fetch;let release,calls=0;
+ global.fetch=async()=>{calls++;if(calls===1)await new Promise(r=>{release=r});return Response.json({artists:[]})};
+ try{
+  const first=handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q=a')});while(!release)await Promise.resolve();
+  const c=new AbortController(),second=handler({request:new Request('https://example.test/api/musicbrainz?kind=artist&q=b',{signal:c.signal})});c.abort();release();
+  assert.equal((await first).status,200);assert.equal((await second).status,502);assert.equal(calls,1);
+ }finally{release?.();global.fetch=orig}
+});
+
+
+test('MusicBrainz cover stream deadline and oversized response cleanup',async()=>{
+ const src=musicAdapterSource().replace('timer=setTimeout(()=>c.abort(),10000)','timer=setTimeout(()=>c.abort(),30)');
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(src+'\n// cover body timeout').toString('base64'))).onRequestGet;
+ const orig=global.fetch;let canceled=false,pulled=0;
+ const call=()=>handler({request:new Request('https://example.test/api/musicbrainz?op=image&path=group:12345678-1234-1234-1234-123456789abc')});
+ try{
+  global.fetch=async(url,{signal})=>new Response(new ReadableStream({start(c){signal.addEventListener('abort',()=>c.error(Error('aborted')),{once:true})}}),{headers:{'content-type':'image/jpeg'}});
+  const stalled=await call();assert.equal(stalled.status,502);assert.equal((await stalled.json()).error,'upstream_timeout');
+  global.fetch=async()=>new Response(new ReadableStream({pull(c){pulled++;c.enqueue(new Uint8Array(3000000));if(pulled>=4)c.close()},cancel(){canceled=true}}),{headers:{'content-type':'image/jpeg'}});
+  assert.equal((await call()).status,413);assert(canceled);assert(pulled<4);
+ }finally{global.fetch=orig}
 });

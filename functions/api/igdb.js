@@ -5,9 +5,9 @@ const str=(x,n=200)=>typeof x==='string'?x.slice(0,n):'';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':status===200?'public, max-age=120':'no-store','x-content-type-options':'nosniff'}});
 const QUEUE_WAIT=4000,MIN_INTERVAL=300;
 let cached=null,lastRequest=0,active=false,pending=0;
-async function safeFetch(url,options,consume){
+async function safeFetch(url,options,consume,onDispatch){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);let res;
- try{res=await fetch(String(url),{...options,redirect:'manual',signal:controller.signal});if(res.status>=300&&res.status<400)throw {code:'upstream_redirect',status:res.status};return await consume(res)}
+ try{const flight=fetch(String(url),{...options,redirect:'manual',signal:controller.signal});onDispatch?.();res=await flight;if(res.status>=300&&res.status<400)throw {code:'upstream_redirect',status:res.status};return await consume(res)}
  catch(e){if(controller.signal.aborted)throw {code:'upstream_timeout'};throw e}
  finally{clearTimeout(timer);if(res?.body&&!res.bodyUsed&&!res.body.locked){try{await res.body.cancel()}catch(e){}}}
 }
@@ -37,8 +37,8 @@ async function query(env,endpoint,body,signal){
    if(!active&&!spacing){active=true;acquired=true;break}
    await new Promise(r=>setTimeout(r,Math.min(deadline-now,active?50:spacing)));
   }
-  const token=await tokenFor(env);checkCanceled(signal);lastRequest=Date.now();
-  const data=await safeFetch(ROOT+endpoint,{method:'POST',headers:{'Client-ID':env.IGDB_CLIENT_ID.trim(),Authorization:'Bearer '+token,'content-type':'text/plain',Accept:'application/json'},body},async res=>{if(res.status===401){cached=null;throw {status:401}}if(!res.ok)throw {status:res.status};return res.json()});
+  const token=await tokenFor(env);checkCanceled(signal);
+  const data=await safeFetch(ROOT+endpoint,{method:'POST',headers:{'Client-ID':env.IGDB_CLIENT_ID.trim(),Authorization:'Bearer '+token,'content-type':'text/plain',Accept:'application/json'},body},async res=>{if(res.status===401){cached=null;throw {status:401}}if(!res.ok)throw {status:res.status};return res.json()},()=>{lastRequest=Date.now()});
   if(!Array.isArray(data))throw {code:'upstream_unavailable'};return data;
  }finally{if(acquired)active=false;pending--}
 }
