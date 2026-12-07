@@ -15,7 +15,7 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 | MusicBrainz 调度、超时及封面处理 | PR #24 已合并 |
 | ListenBrainz 取消及异常处理 | PR #25 已合并 |
 | TMDB、IGDB、Open Library 超时、图片与调度修复 | PR #26 已合并 |
-| 中日文 IME 搜索保护 | PR #27 自动化通过，待合并 |
+| 中日文 IME 搜索保护 | PR #27 已合并，合并前自动化通过 |
 | 移动端响应式、触控、底部导航及部分安全区域 | 已实现 |
 | IndexedDB、JSON 备份、系统分享及图片/视频导出 | 已实现，真实 iPhone 验收仍需完成 |
 | Manifest、独立应用配置、专属图标、Service Worker | 尚未实现 |
@@ -38,8 +38,9 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 ## 3. 前端代码审查 / Frontend review
 
 - [x] 后端 API 及 JSON 导入保护本轮审查。
-- [ ] PR #27 合并并验证 main。
-- [ ] 异步渲染、Canvas 释放、连续图片导出及过期操作。
+- [x] PR #27 合并（`63857eb`）。
+- [ ] PR #27 合并后 main 回归及部署验证。
+- [ ] 异步渲染、Canvas 释放、连续图片导出及过期操作。PR #28 已提交临时图片画布释放修复与异常回归，待 CI；视频另行检查。
 - [ ] 视频生成、取消、重试、缓存、资源释放及异常恢复。
 - [ ] 中英日混合内容、语言切换及移动端交互。
 - [ ] 其他前端事件监听、对象 URL、计时器生命周期。
@@ -112,4 +113,5 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 - [PR #25: ListenBrainz cancellation](https://github.com/chaeyoung-lab/year-in-taste/pull/25)
 - [PR #26: provider body deadlines and scheduling](https://github.com/chaeyoung-lab/year-in-taste/pull/26)
 - [Merged main regression](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945574520) and [Pages workflow](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945572468).
-- [PR #27: IME composition](https://github.com/chaeyoung-lab/year-in-taste/pull/27), [pre-merge QA](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945903165): passed, merge pending at this update.
+- [PR #27: IME composition](https://github.com/chaeyoung-lab/year-in-taste/pull/27), [pre-merge QA](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945903165): passed; merged at `63857eb`.
+- [PR #28: temporary image canvas release](https://github.com/chaeyoung-lab/year-in-taste/pull/28): awaiting regression. Real iPhone memory measurements not yet performed.
