@@ -376,3 +376,35 @@ test('IME composition cancels stale searches and submits only committed text',as
  expect(await page.evaluate(()=>window.qaImePending.length)).toBe(2);
  await page.locator('#searchclose').click();await page.locator('#media-search').click();await expect(submit).toBeEnabled();
 });
+
+
+test('Video cancel without stop event and frame failure unlock controls and stop tracks',async({page})=>{
+ await ready(page);await addAward(page,'Video lifecycle');await exportTab(page);
+ await page.evaluate(()=>{
+  window.qaVideo={started:0,stopped:0,tracks:0,failFrame:false};
+  HTMLCanvasElement.prototype.captureStream=function(){return {getTracks:()=>[{stop(){window.qaVideo.tracks++}}]}};
+  window.MediaRecorder=class {
+   static isTypeSupported(){return true}
+   constructor(){this.state='inactive';this.mimeType='video/mp4'}
+   start(){this.state='recording';window.qaVideo.started++}
+   stop(){this.state='inactive';window.qaVideo.stopped++} // intentionally never dispatch stop
+  };
+  const original=motionScene;
+  motionScene=function(...args){if(window.qaVideo.failFrame&&window.qaVideo.started===2)throw Error('injected frame error');return original(...args)};
+ });
+ await page.locator('#motionopen').click();
+ await expect(page.locator('#motionstatus')).toContainText('1 / 3');
+ await page.locator('#videostart').click();
+ await page.waitForFunction(()=>window.qaVideo.started===1);
+ await page.locator('#videocancel').click();
+ await expect(page.locator('#videostatus')).toContainText('已取消视频生成');
+ await expect(page.locator('#videostart')).toBeEnabled();
+ expect(await page.evaluate(()=>window.qaVideo.tracks)).toBe(1);
+ await page.evaluate(()=>window.qaVideo.failFrame=true);
+ await page.locator('#videostart').click();
+ await expect(page.locator('#videostatus')).toContainText('视频生成失败');
+ await expect(page.locator('#videostart')).toBeEnabled();
+ expect(await page.evaluate(()=>({tracks:window.qaVideo.tracks,stopped:window.qaVideo.stopped,job:motionJob===null}))).toEqual({tracks:2,stopped:2,job:true});
+ await expect(page.locator('#videodownload')).toBeDisabled();
+ await page.locator('#motionclose').click();
+});
