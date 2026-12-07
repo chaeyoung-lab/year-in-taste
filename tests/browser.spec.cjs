@@ -345,3 +345,34 @@ test('In-flight summary uses a fixed draft even if the active draft changes',asy
  }finally{state=previous;loadImage=origLoad;release()}
  });expect(result.pixel).toEqual([19,27,34,255]);expect(result.title).toBe('Original work');expect(result.count).toBe(3);
 });
+
+
+test('IME composition cancels stale searches and submits only committed text',async({page})=>{
+ await ready(page);
+ await page.evaluate(()=>{
+  const original=window.fetch.bind(window),pending=[];
+  window.qaImePending=pending;
+  window.fetch=(url,opts)=>{const p=new URL(url,location.href).searchParams;if(!String(url).includes('/api/tmdb?')||p.get('op')!=='search')return original(url,opts);
+   return new Promise(resolve=>pending.push({q:p.get('q'),signal:opts.signal,resolve}));
+  };
+ });
+ await page.locator('[data-media-category="movie"]').click();await page.locator('#media-search').click();
+ const input=page.locator('#searchquery'),submit=page.locator('#searchsubmit'),rows=page.locator('.search-result');
+ await input.fill('Old');await submit.click();await page.waitForFunction(()=>window.qaImePending.length===1);
+ await input.evaluate(el=>{el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));el.value='にほ';el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,data:'にほ'}))});
+ await expect(submit).toBeDisabled();
+ expect(await page.evaluate(()=>window.qaImePending[0].signal.aborted)).toBe(true);
+ await page.evaluate(()=>window.qaImePending[0].resolve(new Response(JSON.stringify({items:[{id:1,title:'Stale'}]}))));
+ await page.evaluate(()=>document.querySelector('#searchform').requestSubmit());
+ await page.waitForTimeout(650);
+ await expect(rows).toHaveCount(0);expect(await page.evaluate(()=>window.qaImePending.map(x=>x.q))).toEqual(['Old']);
+ await input.evaluate(el=>{el.value='日本語';el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'日本語'}));el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:false,data:'日本語'}))});
+ await page.waitForFunction(()=>window.qaImePending.length===2);
+ expect(await page.evaluate(()=>window.qaImePending.map(x=>x.q))).toEqual(['Old','日本語']);
+ await page.evaluate(()=>window.qaImePending[1].resolve(new Response(JSON.stringify({items:[{id:2,title:'Committed'}]}))));
+ await expect(rows).toHaveCount(1);await expect(rows).toContainText('Committed');
+ // An already scheduled debounce must also be canceled at composition start.
+ await input.fill('Pending');await input.dispatchEvent('compositionstart');await page.waitForTimeout(650);
+ expect(await page.evaluate(()=>window.qaImePending.length)).toBe(2);
+ await page.locator('#searchclose').click();await page.locator('#media-search').click();await expect(submit).toBeEnabled();
+});
