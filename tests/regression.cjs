@@ -109,6 +109,38 @@ test('Provider image body stalls time out after response headers',async()=>{
   assert.equal(r.status,502,name);assert.equal((await r.json()).error,'upstream_timeout',name);
  }}finally{global.fetch=orig}
 });
+
+test('IGDB concurrent cold requests use one OAuth token and preserve actual API spacing',async()=>{
+ const src=fs.readFileSync('functions/api/igdb.js','utf8');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// concurrent OAuth').toString('base64'));
+ const env={IGDB_CLIENT_ID:'test',IGDB_CLIENT_SECRET:'secret'},orig=global.fetch,starts=[];let tokens=0;
+ global.fetch=async url=>{if(new URL(url).hostname==='id.twitch.tv'){tokens++;await new Promise(r=>setTimeout(r,30));return Response.json({access_token:'token',expires_in:3600})}starts.push(Date.now());return Response.json([{id:1,name:'Game'}])};
+ const call=id=>onRequestGet({request:new Request('https://example.test/api/igdb?op=detail&id='+id),env});
+ try{const results=await Promise.all([call(1),call(2),call(3)]);assert(results.every(r=>r.status===200));assert.equal(tokens,1);assert.equal(starts.length,3);for(let i=1;i<starts.length;i++)assert(starts[i]-starts[i-1]>=300)}finally{global.fetch=orig}
+});
+test('IGDB queue deadline releases pending count and does not send rejected work',async()=>{
+ const src=fs.readFileSync('functions/api/igdb.js','utf8').replace('QUEUE_WAIT=4000','QUEUE_WAIT=40').replace('MIN_INTERVAL=300','MIN_INTERVAL=10');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// bounded queue').toString('base64'));
+ const env={IGDB_CLIENT_ID:'test',IGDB_CLIENT_SECRET:'secret'},orig=global.fetch;let release,calls=0;
+ global.fetch=async url=>{if(new URL(url).hostname==='id.twitch.tv')return Response.json({access_token:'token',expires_in:3600});calls++;if(calls===1)await new Promise(r=>{release=r});return Response.json([{id:1,name:'Game'}])};
+ const call=id=>onRequestGet({request:new Request('https://example.test/api/igdb?op=detail&id='+id),env});
+ try{const first=call(1);while(!release)await Promise.resolve();assert.equal((await call(2)).status,429);assert.equal(calls,1);release();assert.equal((await first).status,200);assert.equal((await call(3)).status,200);assert.equal(calls,2)}finally{release?.();global.fetch=orig}
+});
+test('Open Library concurrent metadata requests respect actual dispatch spacing',async()=>{
+ const src=fs.readFileSync('functions/api/openlibrary.js','utf8');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// actual spacing').toString('base64'));
+ const orig=global.fetch,starts=[];
+ global.fetch=async()=>{starts.push(Date.now());return Response.json({docs:[]})};
+ const call=q=>onRequestGet({request:new Request('https://example.test/api/openlibrary?q='+q),env:{}});
+ try{const results=await Promise.all([call('a'),call('b'),call('c')]);assert(results.every(r=>r.status===200));assert.equal(starts.length,3);for(let i=1;i<starts.length;i++)assert(starts[i]-starts[i-1]>=1100)}finally{global.fetch=orig}
+});
+test('Open Library rejects queue waits beyond deadline and canceled work without sending',async()=>{
+ const src=fs.readFileSync('functions/api/openlibrary.js','utf8').replace('QUEUE_WAIT=4000','QUEUE_WAIT=30').replace('MIN_INTERVAL=1100','MIN_INTERVAL=100');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src+'\n// queue guards').toString('base64'));
+ const orig=global.fetch;let calls=0;global.fetch=async()=>{calls++;return Response.json({docs:[]})};
+ const call=(q,signal)=>onRequestGet({request:new Request('https://example.test/api/openlibrary?q='+q,{signal}),env:{}});
+ try{assert.equal((await call('a')).status,200);assert.equal((await call('b')).status,429);const c=new AbortController();const waiting=call('c',c.signal);c.abort();assert.equal((await waiting).status,502);assert.equal(calls,1);await new Promise(r=>setTimeout(r,110));assert.equal((await call('d')).status,200);assert.equal(calls,2)}finally{global.fetch=orig}
+});
 test('TMDB server: no key, validation, normalized search, detail, poster and upstream errors',async()=>{
  const src=fs.readFileSync('functions/api/tmdb.js','utf8');
  const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
