@@ -8,6 +8,7 @@ const str=(x,n=160)=>typeof x==='string'?x.slice(0,n):'';
 const yr=x=>{let y=Number(x);return Number.isInteger(y)&&y>=1000&&y<=2200?y:null};
 const cover=x=>Number.isSafeInteger(x)&&x>0?'book:'+x:null;
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':status===200?'public, max-age=300':'no-store','x-content-type-options':'nosniff'}});
+const QUEUE_WAIT=4000,MIN_INTERVAL=1100;
 let last=0,pending=0;const cache=new Map();
 async function safe(url,options,consume){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);let res;
@@ -23,13 +24,22 @@ async function readImage(res,mime){
  try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();return json({error:'image_too_large'},413)}parts.push(value)}}finally{reader.releaseLock()}
  return new Response(new Blob(parts),{headers:{'content-type':mime,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}});
 }
-async function ol(path,params={},env={}){
+async function ol(path,params={},env={},signal){
  const url=ROOT+path+'?'+new URLSearchParams(params),hit=cache.get(url);if(hit&&hit.until>Date.now())return hit.data;
+ if(signal?.aborted)throw {code:'upstream_timeout'};
  if(pending>=8)throw {status:429};pending++;
  try{
- // Reserve a slot but execute fetch inside the current request, not a shared I/O promise.
- const slot=Math.max(Date.now(),last+1100);last=slot;const wait=slot-Date.now();if(wait>0)await new Promise(r=>setTimeout(r,wait));
- const again=cache.get(url);if(again&&again.until>Date.now())return again.data;
+ // Recheck actual dispatch spacing after wake-up, not merely reserved slots.
+ const deadline=Date.now()+QUEUE_WAIT;
+ while(true){
+  if(signal?.aborted)throw {code:'upstream_timeout'};
+  const now=Date.now(),again=cache.get(url);
+  if(again&&again.until>now)return again.data;
+  if(now>=deadline)throw {status:429};
+  const wait=Math.max(0,last+MIN_INTERVAL-now);
+  if(!wait){last=now;break}
+  await new Promise(r=>setTimeout(r,Math.min(wait,deadline-now)));
+ }
  const data=await safe(url,{headers:{'User-Agent':userAgent(env),Accept:'application/json'}},async res=>{
  if(!res.ok)throw {status:res.status,code:res.status>=300&&res.status<400?'upstream_redirect':res.status===401||res.status===403?'upstream_forbidden':undefined};
  let value;try{value=await res.json()}catch(e){throw {code:'upstream_invalid_json',status:res.status}}
@@ -64,13 +74,13 @@ export async function onRequestGet({request,env={}}){
  if(op==='search'){let raw=(u.searchParams.get('q')||'').trim();if(!raw||raw.length>120)return json({error:'invalid_query'},400);
  const isbn=raw.replace(/[\s-]/g,''),isISBN=/^(?:\d{9}[\dXx]|\d{13})$/.test(isbn);
  const q=raw.replace(/[+\-!(){}\[\]^"~*?:\\\/&|]/g,' ').replace(/\s+/g,' ').trim();if(!q)return json({error:'invalid_query'},400);
- const data=kind==='author'?await ol('/search/authors.json',{q,limit:'15'},env):await ol('/search.json',{q:isISBN?'isbn:'+isbn:q,fields:'key,title,author_name,first_publish_year,cover_i',limit:'15'},env);
+ const data=kind==='author'?await ol('/search/authors.json',{q,limit:'15'},env,request.signal):await ol('/search.json',{q:isISBN?'isbn:'+isbn:q,fields:'key,title,author_name,first_publish_year,cover_i',limit:'15'},env,request.signal);
  if(!Array.isArray(data.docs))throw {code:'upstream_invalid_json',status:200};
  return json({items:data.docs.map(kind==='author'?author:book).filter(x=>kind==='author'?authorId(x.id):workId(x.id)).slice(0,15)})}
  if(op==='detail'){const id=u.searchParams.get('id');if(!(kind==='author'?authorId(id):workId(id)))return json({error:'invalid_id'},400);
- if(kind==='author'){const data=await ol('/authors/'+id+'.json',{},env);const item=author({...data,key:id});return json({item,posters:item.poster?[item.poster]:[]})}
- const data=await ol('/works/'+id+'.json',{},env);const authors=[];
- for(const entry of (data.authors||[]).slice(0,3)){const aid=idOf(entry.author?.key||entry.key);if(!authorId(aid))continue;try{const a=await ol('/authors/'+aid+'.json',{},env);if(a.name)authors.push(str(a.name,80))}catch(e){/* Search result can retain author metadata. */}}
+ if(kind==='author'){const data=await ol('/authors/'+id+'.json',{},env,request.signal);const item=author({...data,key:id});return json({item,posters:item.poster?[item.poster]:[]})}
+ const data=await ol('/works/'+id+'.json',{},env,request.signal);const authors=[];
+ for(const entry of (data.authors||[]).slice(0,3)){const aid=idOf(entry.author?.key||entry.key);if(!authorId(aid))continue;try{const a=await ol('/authors/'+aid+'.json',{},env,request.signal);if(a.name)authors.push(str(a.name,80))}catch(e){/* Search result can retain author metadata. */}}
  const posters=[...new Set((data.covers||[]).map(cover).filter(Boolean))].slice(0,12);
  const item=book({key:id,title:data.title,author_name:authors,cover_i:(data.covers||[]).find(x=>cover(x)),first_publish_year:yr(data.first_publish_year)||yr(String(data.first_publish_date||'').match(/\b\d{4}\b/)?.[0])});
  return json({item,posters})}
