@@ -1,91 +1,104 @@
-# Year in Taste — v1.0.0 release plan / 发布规范
+# Year in Taste — 开发路线与验收 / Roadmap & acceptance
 
-Status: agreed release scope, acceptance not yet completed.  
-Target: 2026-12-18 (JST). Feature freeze: 2026-12-14 (JST).
-The date is a target, not permission to ship a release blocker.
+Updated: 2026-12-08 (JST).
 
-## Scope and milestones
+当前方向：完成现有代码缺陷审查，随后优先适配 iPhone 主屏幕 Web App（PWA），再优化搜索和内容体验。
+Current direction: finish targeted code review, prioritize iPhone PWA support, then improve search and content quality.
 
-| Date (JST) | Scope |
+本路线替代旧版固定发布日期及功能冻结计划。不指定发布日期，不按日期强行发布；以功能验证与数据安全为准。保留 local-first、无需登录、跨平台的产品定位。
+
+## 1. 当前基线 / Current baseline
+
+| 项目 | 状态 |
 | --- | --- |
-| Dec 4–6 | Freeze scope, establish acceptance criteria, archive ranking experiment evidence |
-| Dec 7–8 | v0.6.8: storage safety, install guidance, backups and migration |
-| Dec 9–10 | v0.6.9: search recovery UX, latency and cache improvements, queue validation |
-| Dec 11–14 | Poster, onboarding, export/share, real-device iPhone acceptance; freeze features on Dec 14 |
-| Dec 15–17 | Release candidate: regression and blocker fixes only |
-| Dec 18 | v1.0.0 if release gates pass |
-| January 2027 | Gradual ES module extraction, JSDoc/type checking, language and data-source evaluation |
+| JSON 导入保护 | PR #23 已合并 |
+| MusicBrainz 调度、超时及封面处理 | PR #24 已合并 |
+| ListenBrainz 取消及异常处理 | PR #25 已合并 |
+| TMDB、IGDB、Open Library 超时、图片与调度修复 | PR #26 已合并 |
+| 中日文 IME 搜索保护 | PR #27 自动化通过，待合并 |
+| 移动端响应式、触控、底部导航及部分安全区域 | 已实现 |
+| IndexedDB、JSON 备份、系统分享及图片/视频导出 | 已实现，真实 iPhone 验收仍需完成 |
+| Manifest、独立应用配置、专属图标、Service Worker | 尚未实现 |
 
-Cut unfinished optional features at freeze rather than extending the feature schedule. Do not replace the production music ranking with PR #22's experimental variants before release. No new external data source, automatic expanded recall, search-query telemetry, or large-scale refactor in release scope.
+已确认的 main 基线：`baafcda5392ba3f622fdadbc1b054aef41790ee4`。合并后的 Regression QA 与 Pages 工作流通过；模拟 WebKit 不等于真实 iOS Safari 或主屏幕应用。线上实际提供商、长期存储、原生分享仍需真实环境验证。
 
-## Release blockers (P0)
+## 2. 开发顺序 / Development sequence
 
-- Reproducible loss, corruption, silent overwrite, or irreversible incompatible migration of existing drafts.
-- Exported backup cannot be restored, invalid backup replaces valid data, or storage failure silently reports success.
-- Core editor, manual entry, Top N/awards, poster generation, or save/share flow cannot be used in supported iPhone Safari or installed web app.
-- Security or privacy defect, including unintended disclosure of personal drafts, credentials, or newly collected search terms.
-- Upstream failure or timeout prevents continuing with manual entry or damages existing edits.
-- Required regression check fails, or required P0 acceptance evidence is missing.
+| 阶段 | 范围 | 状态 |
+| --- | --- | --- |
+| 1 | 后端稳定性及数据导入修复 | 本轮完成 |
+| 2 | 前端代码审查：异步、Canvas、图片/视频、资源释放、多语言 | 进行中 |
+| 3 | PWA 基础：Manifest、图标、standalone、安全区域、键盘 | 待开发 |
+| 4 | 离线与数据安全：缓存更新、离线编辑及备份迁移 | 待开发 |
+| 5 | iPhone 真实使用体验：导出、分享、视频、性能 | 待验证及优化 |
+| 6 | 音乐搜索召回、排序、别名及海报视觉 | 后置 |
 
-Ordinary upstream ranking misses, cosmetic issues, optional installation or persistence denial (when editing and backup still work), and nonblocking feature omissions are not blockers by themselves. Document known issues and defer them where appropriate. A failed required test must be resolved or shown not to apply with recorded evidence; do not silently waive a P0.
+原则：只修复可确认的代码缺陷；无缺陷不强行重构。每次变更有明确范围、回归测试、通过后合并，随后核对 main。PR #22 只保留为实验依据，未证明收益前不采用其生产算法。
 
-## Ownership and go/no-go
+## 3. 前端代码审查 / Frontend review
 
-- Product owner (repository owner / project maintainer): final go/no-go decision and scope tradeoffs.
-- Implementation and QA: provide change review, automated results, manual acceptance evidence, unresolved defects, and rollback instructions.
-- Independent reviewer: challenge risks and evidence; no unilateral release approval.
+- [x] 后端 API 及 JSON 导入保护本轮审查。
+- [ ] PR #27 合并并验证 main。
+- [ ] 异步渲染、Canvas 释放、连续图片导出及过期操作。
+- [ ] 视频生成、取消、重试、缓存、资源释放及异常恢复。
+- [ ] 中英日混合内容、语言切换及移动端交互。
+- [ ] 其他前端事件监听、对象 URL、计时器生命周期。
 
-The product owner records a release decision in the RC PR or release notes, with tested commit SHA, environment/device and OS, acceptance results, known issues and rollback target. Any unresolved P0 or missing P0 evidence is NO-GO; postpone the release rather than waive it.
+## 4. PWA 实施范围 / PWA scope
 
-## Required acceptance checklist
+### P0 — 基础与数据安全
+- [ ] 添加 Web App Manifest，明确应用名称、start URL、scope、standalone 显示模式、主题色及背景色；兼顾 Cloudflare 根路径和 GitHub Pages 子路径。
+- [ ] 设计应用图标、Apple Touch Icon，适配主屏幕安装。
+- [ ] 提供可关闭、非强制的 iPhone 安装指引；浏览器模式仍完整可用。
+- [ ] 适配独立模式、顶部/底部安全区域、横屏、动态视口及软键盘，不遮挡主操作。
+- [ ] 验证 Safari 和主屏幕应用数据边界，不假设两者共享草稿。保留 JSON 迁移及备份提示。
+- [ ] 验证旧稿、恢复机制、存储失败及配额；如使用持久化请求，必须检测支持且拒绝时仍可编辑，不能承诺数据永不被清除。
 
-Record pass/fail/not tested with date, commit, and evidence. Unchecked means unverified, not passed.
+### P1 — 离线、更新和系统集成
+- [ ] Service Worker 只管理明确的应用壳及静态资源；首次成功联网加载后支持离线启动。
+- [ ] 离线创建、编辑、保存、生成本地海报；在线搜索不可用时给出明确提示，保留手动输入。
+- [ ] 安全版本更新：避免长期旧页面、混用版本或强制刷新丢失未保存编辑；缓存升级不删除 IndexedDB、LocalStorage 或用户草稿。
+- [ ] 不默认缓存搜索词、私人草稿、用户上传文件或外部 API 响应；不扩大既有数据收集。
+- [ ] 验证 iPhone 文件导入、系统分享、相册保存；支持受限环境下的下载/手动保存替代路径。
+- [ ] 验证视频编码、播放、分享及取消重试；不承诺所有 iOS 版本均支持同一格式。
 
-### P0 — data safety
-- [ ] Refresh and reopen browser: draft remains complete.
-- [ ] JSON export/import round trip restores all supported fields and user images.
-- [ ] Invalid/corrupt JSON cannot overwrite existing data.
-- [ ] Storage quota/write failures show actionable guidance, without false success.
-- [ ] Existing drafts from supported older versions load correctly.
-- [ ] Multiple tabs do not silently overwrite each other's changes.
-- [ ] First iPhone Safari visit offers dismissible Add to Home Screen guidance before editing; normal browser use remains available.
-- [ ] Persistent storage request is feature-detected; denial/error does not block editing and does not imply backup is unnecessary.
-- [ ] On a real iPhone, make a Safari draft with distinctive text, ranking and image; export JSON; locate the actual exported file in Files (Downloads or the user's configured location); add app to Home Screen; launch it; select that JSON through the import file picker; compare all restored contents; reopen and verify persistence. Confirm the original Safari draft was not deleted. Record iOS version and observed behavior.
-- [ ] Backup reminder is understandable, dismissible, and does not imply a poster image is a restorable backup.
+### P2 — 体验与搜索优化
+- [ ] 依据真机测量优化启动、预览、内存与操作步骤。
+- [ ] 搜索召回与排序：同名歌曲、原版/翻唱/重制、指定艺人及跨语言别名。复用现有 benchmark 与 offline replay，以证据决定变更。
+- [ ] 海报视觉和混合语言布局的迭代，不影响已有内容与备份兼容。
 
-### P0 — core product
-- [ ] Add/edit/delete works for every supported media type; manual entry remains usable when providers fail.
-- [ ] Top N and custom awards work; generated poster contains the expected content.
-- [ ] Real iPhone Safari and installed web app can generate, save and share a poster using supported flows.
+## 5. 验收 / Acceptance
 
-### P1 — search and mobile quality
-- [ ] Explicit artist queries: Smooth Operator / Sade; Self Control / Laura Branigan; Creep / Radiohead; Stan / Eminem; Plastic Love / 竹内まりや; 晴天 / 周杰伦. Check intended work in top 3 using title and artist identity.
-- [ ] Search failure/timeout offers artist refinement and manual entry.
-- [ ] Latest search wins; stale requests cannot overwrite newer results.
-- [ ] Optional popularity provider failure does not prevent base results within the chosen budget.
-- [ ] Chinese, Japanese and English interface; switching language preserves draft.
-- [ ] Light/dark appearance; no horizontal overflow or blocked primary controls on iPhone.
-- [ ] Measure latency, success and coverage separately from ranking; report numerator/denominator and p50/p95, sample conditions and exclusions.
+记录实际 pass/fail/not tested、commit、环境、iOS 版本及证据。自动化测试与真机验收分开；未勾选代表尚未确认。
 
-Required search regression fixtures should be deterministic offline tests. Live provider health is recorded separately; a temporary provider failure alone is not a blocker when manual recovery remains usable. Expanded stratified benchmark (60+ queries) is a quality target; do not delay release solely for optional ranking improvements.
+### P0 — 数据安全及核心流程
+- [ ] JSON 导入/导出往返完整保留文字、图片、排名及主题；无效备份不能覆盖有效草稿。
+- [ ] 刷新、关闭重开、旧版草稿迁移、配额异常及多标签冲突均无静默数据覆盖或虚假保存成功。
+- [ ] 实际 iPhone：Safari 创建带特殊文字、排名与图片的草稿；导出 JSON；在 Files 中定位文件；安装主屏幕应用，导入并逐项核对，关闭重开验证持久化；确认原 Safari 草稿未被删除。
+- [ ] 主屏幕启动为独立应用；竖屏、横屏、软键盘及安全区域不遮挡操作。
+- [ ] 已成功安装并缓存的应用，在飞行模式可重新启动、编辑保存及生成海报。
+- [ ] 应用版本更新不覆盖草稿或丢失未保存编辑；缓存异常可恢复。
+- [ ] 五大分类、自定义奖项、Top N、手动输入、海报导出与分享均正常；数据源异常不影响编辑。
+- [ ] PC 与 Android 原有流程不退化，中英日切换保留用户内容。
+- [ ] 安全及隐私无回归；不得意外公开草稿、凭据或新增搜索词记录。
 
-## MusicBrainz queue validation (v0.6.9)
+### P1 — 真机体验与质量
+- [ ] 实际 iPhone Safari 与主屏幕应用均验证图片生成、保存相册、系统分享及 JSON 导入。
+- [ ] 实际 iPhone 验证视频生成、播放、保存/分享及异常后的替代路径。
+- [ ] 长草稿、连续导出、内存占用及异常关闭的真实设备检查。
+- [ ] MusicBrainz 等提供商使用受控上游验证真实 Workers 环境的并发、取消、间隔、超时与冷却；不对公共上游进行压力测试。现有调度为单 isolate 尽力控制，并非全局限流。
+- [ ] 搜索质量通过固定离线数据与真实请求分开测量；记录成功率、覆盖率、Hit@3、p50/p95、样本量及排除项，不把上游失败计作排序缺陷。
 
-Current module-level Promise queue requires validation in local Workers runtime and preview deployment. This is a risk hypothesis, not a demonstrated defect. Start with controlled/mock upstream and ten concurrent distinct searches; inspect runtime errors, timeouts, cooldown and actual outgoing start times. Do not load-test the public MusicBrainz service.
+### 合并与发布原则
+发现可复现的数据丢失、隐私问题、核心流程失效或必过测试失败，不发布该变更。每轮核对 CI、实际影响与回滚目标；真实 iPhone 验收未完成时不得宣称完全适配。最终发布由项目维护者决定，不设未经确认的冻结日期。
 
-If the existing implementation fails, evaluate request-local scheduling with shared scalar state only:
-- Bound the maximum queue delay; rejected requests must not reserve a slot.
-- Do not reclaim cancelled slots; each request owns its own waits and I/O.
-- Recheck cooldown and the latest actual start time after waking; reschedule within the remaining budget or return a bounded busy response.
-- Reserve/check/update actual start atomically before initiating upstream I/O, and assert adjacent actual start times are at least 1100 ms apart under concurrency.
-- Apply Retry-After to cooldown; retry only when policy and remaining budget allow, at most once, using a new slot.
-- Test cancellation, wake-up jitter, cooldown, queue capacity, Retry-After, and deadline exhaustion.
+## 6. 暂不纳入 / Out of scope
 
-This is per-isolate best-effort scheduling, not global rate limiting. No distributed guarantee; consider global coordination only if evidence justifies it.
+账号、服务器端草稿同步、云数据库、社交功能、Swift 原生 App、大规模前端框架重构、新数据源、默认搜索词遥测，以及未经评估的生产搜索算法替换。普通浏览器访问和静态备用站继续可用。
 
-## Rights and privacy
+## 7. 权利与隐私 / Rights & privacy
 
-Keep provider attributions, add a notice that artwork rights remain with respective rights holders, and review actual API/artwork terms consistently for every provider. A notice is not a license. Do not introduce new artwork storage/distribution or data providers without reviewing applicable terms. Keep existing local-first privacy commitment; no default search-term logging.
+保留提供商归属声明；素材权利归对应权利人，提示不等于授权。新增数据源或素材分发前核查适用条款。坚持本地优先，不默认上传私人草稿或新增分析追踪。
 
 ## Evidence
 
@@ -93,3 +106,10 @@ Keep provider attributions, add a notice that artwork rights remain with respect
 - [Production benchmark](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47339369275): successful searches 14/16 → 16/16; end-to-end Hit@3 10/18 → 12/18; sampled covers 16/18 → 18/19. Limited observations, not causal proof.
 - [PR #22: experimental recall probe](https://github.com/chaeyoung-lab/year-in-taste/pull/22)
 - [Offline recall replay](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47348316032): 11 paired queries, 14 targets; union Hit@3 8/14 vs baseline 6/14, with six queries excluded. Experimental only, no production adoption.
+
+- [PR #23: backup import guards](https://github.com/chaeyoung-lab/year-in-taste/pull/23)
+- [PR #24: provider scheduling and MusicBrainz timeouts](https://github.com/chaeyoung-lab/year-in-taste/pull/24)
+- [PR #25: ListenBrainz cancellation](https://github.com/chaeyoung-lab/year-in-taste/pull/25)
+- [PR #26: provider body deadlines and scheduling](https://github.com/chaeyoung-lab/year-in-taste/pull/26)
+- [Merged main regression](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945574520) and [Pages workflow](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945572468).
+- [PR #27: IME composition](https://github.com/chaeyoung-lab/year-in-taste/pull/27), [pre-merge QA](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945903165): passed, merge pending at this update.
