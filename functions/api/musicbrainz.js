@@ -12,7 +12,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function retryDelay(value,now=Date.now()){if(value==null||!String(value).trim())return 3000;const v=String(value).trim(),ms=/^\d+$/.test(v)?Number(v)*1000:Date.parse(v)-now;return Number.isFinite(ms)?Math.max(1100,ms):3000}
 function limited(source,upstreamStatus,retryAfter){return {status:429,code:'rate_limited',source,upstreamStatus,retryAfter:Math.max(1,Math.ceil(retryAfter/1000))}}
 function cooling(){return limited('musicbrainz_cooldown',cooldownStatus,cooldownUntil-Date.now())}
-async function fetchSafe(url,options={}){const c=new AbortController(),timer=setTimeout(()=>c.abort(),10000);try{return await fetch(url,{...options,redirect:'manual',signal:c.signal})}catch(e){if(c.signal.aborted)throw {code:'upstream_timeout'};throw e}finally{clearTimeout(timer)}}
+async function fetchSafe(url,options,consume){
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),10000);let res;
+ try{res=await fetch(url,{...options,redirect:'manual',signal:c.signal});return await consume(res)}
+ catch(e){if(c.signal.aborted)throw {code:'upstream_timeout'};throw e}
+ finally{clearTimeout(timer);if(res?.body&&!res.bodyUsed&&!res.body.locked){try{await res.body.cancel()}catch(e){}}}
+}
 // Only scalar scheduling state is shared. Every request owns its own timers and I/O.
 function checkCanceled(signal){if(signal?.aborted)throw {code:'upstream_timeout'}}
 async function acquire(signal){
@@ -84,13 +89,18 @@ function allowedImage(u){return u.protocol==='https:'&&!u.username&&!u.password&
 async function image(path,size){
  const m=/^(group|release):(.+)$/.exec(path||'');if(!m||!uuid(m[2]))return json({error:'invalid_image'},400);
  let url=new URL(CAA+(m[1]==='group'?'release-group':'release')+'/'+m[2]+'/front-'+(size==='thumb'?'250':'500'));
- for(let i=0;i<5;i++){const res=await fetchSafe(url.toString());if(res.status>=300&&res.status<400){const loc=res.headers.get('location');if(!loc)break;url=new URL(loc,url);if(url.protocol==='http:')url.protocol='https:';if(!allowedImage(url))break;continue}
- if(!res.ok)return json({error:'image_unavailable'},res.status===404?404:502);
- const mime=(res.headers.get('content-type')||'').split(';')[0];if(!['image/jpeg','image/png','image/webp'].includes(mime))break;
- const limit=5000000;if(Number(res.headers.get('content-length'))>limit)return json({error:'image_too_large'},413);
- if(!res.body)return json({error:'image_unavailable'},502);
- const reader=res.body.getReader(),parts=[];let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();return json({error:'image_too_large'},413)}parts.push(value)}
- return new Response(new Blob(parts),{headers:{'content-type':mime,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}});
+ for(let i=0;i<5;i++){
+ const result=await fetchSafe(url.toString(),{},async res=>{
+ if(res.status>=300&&res.status<400)return {location:res.headers.get('location')};
+ if(!res.ok)return {response:json({error:'image_unavailable'},res.status===404?404:502)};
+ const mime=(res.headers.get('content-type')||'').split(';')[0];
+ if(!['image/jpeg','image/png','image/webp'].includes(mime)||!res.body)return {response:json({error:'image_unavailable'},502)};
+ const limit=5000000;if(Number(res.headers.get('content-length'))>limit)return {response:json({error:'image_too_large'},413)};
+ const reader=res.body.getReader(),parts=[];let total=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();return {response:json({error:'image_too_large'},413)}}parts.push(value)}}finally{reader.releaseLock()}
+ return {response:new Response(new Blob(parts),{headers:{'content-type':mime,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}})};
+ });
+ if(result.response)return result.response;if(!result.location)break;url=new URL(result.location,url);if(url.protocol==='http:')url.protocol='https:';if(!allowedImage(url))break;
  }return json({error:'image_unavailable'},502)
 }
 export async function onRequestGet({request}){
