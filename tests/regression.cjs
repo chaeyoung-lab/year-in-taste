@@ -398,3 +398,17 @@ test('MusicBrainz canceled queued request does not send an upstream request',asy
   assert.equal((await first).status,200);assert.equal((await second).status,502);assert.equal(calls,1);
  }finally{release?.();global.fetch=orig}
 });
+
+
+test('MusicBrainz cover stream deadline and oversized response cleanup',async()=>{
+ const src=musicAdapterSource().replace('timer=setTimeout(()=>c.abort(),10000)','timer=setTimeout(()=>c.abort(),30)');
+ const handler=(await import('data:text/javascript;base64,'+Buffer.from(src+'\n// cover body timeout').toString('base64'))).onRequestGet;
+ const orig=global.fetch;let canceled=false,pulled=0;
+ const call=()=>handler({request:new Request('https://example.test/api/musicbrainz?op=image&path=group:12345678-1234-1234-1234-123456789abc')});
+ try{
+  global.fetch=async(url,{signal})=>new Response(new ReadableStream({start(c){signal.addEventListener('abort',()=>c.error(Error('aborted')),{once:true})}}),{headers:{'content-type':'image/jpeg'}});
+  const stalled=await call();assert.equal(stalled.status,502);assert.equal((await stalled.json()).error,'upstream_timeout');
+  global.fetch=async()=>new Response(new ReadableStream({pull(c){pulled++;c.enqueue(new Uint8Array(3000000));if(pulled>=4)c.close()},cancel(){canceled=true}}),{headers:{'content-type':'image/jpeg'}});
+  assert.equal((await call()).status,413);assert(canceled);assert(pulled<4);
+ }finally{global.fetch=orig}
+});
