@@ -24,7 +24,7 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 | Manifest、独立应用配置、专属图标 | PR #32 已实现，待 CI/合并 |
 | Service Worker、离线缓存 | 尚未实现 |
 
-最近已验证的 main 基线：`b83f8e3a489515309eaa3a94b07640ba7cdfc51f`，Regression QA 与 Pages 工作流通过。#29/#30 合并后的 `a01e26d` 亦通过整体回归及 Pages 工作流；早期 `f8ff868` 有一次 MusicBrainz 短重试测试失败，PR #31 针对该边界单独修复，待 CI。模拟 WebKit 不等于真实 iOS Safari 或主屏幕应用。线上实际提供商、长期存储、原生分享仍需真实环境验证。
+最近已验证的 main 基线：`b83f8e3a489515309eaa3a94b07640ba7cdfc51f`，Regression QA 与 Pages 工作流通过。#29/#30 合并后的 `a01e26d` 亦通过整体回归及 Pages 工作流；早期 `f8ff868` 有一次 MusicBrainz 短重试测试失败，PR #31 针对该边界单独修复，CI 通过并已合并 `cfeb0a0`。模拟 WebKit 不等于真实 iOS Safari 或主屏幕应用。线上实际提供商、长期存储、原生分享仍需真实环境验证。
 
 ## 2. 开发顺序 / Development sequence
 
@@ -49,15 +49,15 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 - [x] 本轮动态 tr 文案键核对及现有语言往返测试检查。真实设备中英日混合内容与交互留待阶段 5。
 - [x] 本轮已发现的事件监听、对象 URL 与过时响应问题。PR #30 已通过 CI 并合并（`a01e26d`）。
 - [x] #29/#30 合并后最终 main 回归及 Pages 工作流确认；本轮审查收尾。
-- [ ] 独立 PR #31：MusicBrainz 短 Retry-After 提前唤醒保护，待 CI/合并。
+- [x] 独立 PR #31：MusicBrainz 短 Retry-After 提前唤醒保护，CI 通过并已合并 `cfeb0a0`。
 
 ## 4. PWA 实施范围 / PWA scope
 
 ### P0 — 基础与数据安全
-- [ ] Web App Manifest：PR #32 已实现，使用相对 start URL、scope、id、standalone 和品牌配色；新增双路径自动化验证，待 CI/合并。
+- [ ] Web App Manifest：PR #32 已实现，使用相对 start URL、scope、由 start URL 默认确定应用 id、standalone 和品牌配色；新增双路径自动化验证，待 CI/合并。
 - [ ] 应用图标及 Apple Touch Icon：PR #32 已加入深绿/米白 Y. 标识，192/512/180 PNG，待 CI、合并及主屏幕实机确认。
-- [ ] 提供可关闭、非强制的 iPhone 安装指引；浏览器模式仍完整可用。
-- [ ] 独立模式、顶部/底部安全区域、横屏、动态视口及软键盘：PR #32 补充页面与弹窗安全区域；键盘及真实设备布局继续验证。
+- [ ] iPhone 安装引导：PR #33 已实现可关闭的提示、设置内重新查看、独立模式隐藏及中英日文案；待 CI/合并及真机确认。
+- [ ] 独立模式、顶部/底部安全区域、横屏、动态视口及软键盘：PR #32 补充页面与弹窗安全区域；PR #33 加入聚焦输入时的 visualViewport 键盘遮挡保护。待 CI/合并及真机验证。
 - [ ] 验证 Safari 和主屏幕应用数据边界，不假设两者共享草稿。保留 JSON 迁移及备份提示。
 - [ ] 验证旧稿、恢复机制、存储失败及配额；如使用持久化请求，必须检测支持且拒绝时仍可编辑，不能承诺数据永不被清除。
 
@@ -127,5 +127,7 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 - [PR #30: high-resolution dialog stale-result guard](https://github.com/chaeyoung-lab/year-in-taste/pull/30): [CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47951057629), merged `a01e26d`.
 - [Final combined regression](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960503340) and [Pages workflow](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960501096): passed; latest docs-only baseline `b83f8e3` also [regression passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960581170) and [Pages passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960580213).
 
-- [PR #31: MusicBrainz short retry wakeup](https://github.com/chaeyoung-lab/year-in-taste/pull/31): pending CI. Earlier intermittent 429 regression [run](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960469360).
-- [PR #32: PWA foundation](https://github.com/chaeyoung-lab/year-in-taste/pull/32): pending CI; installation metadata, icons and safe areas only. No Service Worker or offline guarantee; iPhone installation and migration not verified.
+- [PR #31: MusicBrainz short retry wakeup](https://github.com/chaeyoung-lab/year-in-taste/pull/31): [CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48178974646), merged `cfeb0a0`. Earlier intermittent 429 regression [run](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960469360).
+- [PR #32: PWA foundation](https://github.com/chaeyoung-lab/year-in-taste/pull/32): revised manifest identity in `fac00af`, fresh CI pending; installation metadata, icons and safe areas only. No Service Worker or offline guarantee; iPhone installation and migration not verified.
+
+- [PR #33: iOS install guide and keyboard protection](https://github.com/chaeyoung-lab/year-in-taste/pull/33): pending CI; backup guidance and synthetic viewport tests. No offline cache or schema changes.
