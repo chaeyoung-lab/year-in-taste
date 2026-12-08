@@ -405,7 +405,13 @@ test('MusicBrainz distinguishes upstream overload and local cooldown, retries on
   const b=await call(handler,'Radiohead');assert.equal(b.status,429);assert.equal((await b.json()).rateLimitSource,'musicbrainz_cooldown');assert.equal(calls,1);
   const retry=await load('short retry');calls=0;
   global.fetch=async()=>{calls++;return calls===1?new Response('',{status:429,headers:{'Retry-After':'1'}}):Response.json({artists:[]})};
-  const c=await call(retry,'Sade');assert.equal(c.status,200);assert.equal(calls,2);assert.deepEqual(await c.json(),{items:[]});
+  // Timers may wake before their requested wall-clock deadline. Deliberately
+  // shorten the request-local cooldown polling timers, without touching network deadlines.
+  const realTimer=global.setTimeout;
+  try{
+   global.setTimeout=(fn,ms,...args)=>realTimer(fn,ms<=1200?Math.max(1,ms-15):ms,...args);
+   const c=await call(retry,'Sade');assert.equal(c.status,200);assert.equal(calls,2);assert.deepEqual(await c.json(),{items:[]});
+  }finally{global.setTimeout=realTimer}
   const absent=await load('no explicit retry');calls=0;
   global.fetch=async()=>{calls++;return new Response('',{status:503})};
   const d=await call(absent,'Sade');assert.equal(d.status,429);assert.equal((await d.json()).rateLimitSource,'musicbrainz_upstream');assert.equal(calls,1);
