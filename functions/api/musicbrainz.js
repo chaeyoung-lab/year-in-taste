@@ -71,7 +71,7 @@ async function mb(path,params,signal){
    if([429,503].includes(res.status)){
     const delay=Math.max(0,cooldownUntil-Date.now());
     // Preserve the existing single short explicit retry policy; reacquire before retrying.
-    if(attempt===0&&res.retryAfter!==null&&res.delay<=2500&&pending===1){if(delay)await sleep(delay);continue}
+    if(attempt===0&&res.retryAfter!==null&&res.delay<=2500&&pending===1){const retryUntil=cooldownUntil;while(Date.now()<retryUntil){checkCanceled(signal);await sleep(Math.min(100,retryUntil-Date.now()))}continue}
     throw limited('musicbrainz_upstream',res.status,delay);
    }
    throw {status:res.status,code:res.status>=300&&res.status<400?'upstream_redirect':undefined};
