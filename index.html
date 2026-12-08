@@ -355,8 +355,8 @@ async function currentImage(){if(readyImage)return readyImage;let doc=snapshotDr
 $('#share').onclick=()=>{if(!readyImage||!navigator.canShare?.({files:[readyImage.file]})){message(tr('系统分享不可用，请下载 PNG'));return}navigator.share({files:[readyImage.file],title:'Year in Taste'}).catch(e=>{if(e.name!=='AbortError')message(tr('分享失败，请下载 PNG'))})};
 let imageViewSeq=0;
 $('#imageview').onclick=async()=>{
- const seq=++imageViewSeq,revision=renderSeq,modeAtStart=document.body.dataset.mode;
- const valid=()=>seq===imageViewSeq&&revision===renderSeq&&modeAtStart===document.body.dataset.mode;
+ const seq=++imageViewSeq,draftAtStart=state,versionAtStart=editVersion,pageAtStart=selected,modeAtStart=document.body.dataset.mode;
+ const valid=()=>seq===imageViewSeq&&draftAtStart===state&&versionAtStart===editVersion&&pageAtStart===selected&&modeAtStart===document.body.dataset.mode;
  try{
   const next=await currentImage();
   if(!valid()||[...document.querySelectorAll('dialog[open]')].some(d=>d.id!=='image-dialog'))return;
