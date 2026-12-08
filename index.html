@@ -353,7 +353,21 @@ async function renderPreview(){let n=++renderSeq,doc=snapshotDraft(),p=pages(doc
 async function renderPageBlob(p,i,total,doc){const can=await makeCanvas(p,i,total,doc);try{return await pngBlob(can)}finally{releaseCanvas(can)}}
 async function currentImage(){if(readyImage)return readyImage;let doc=snapshotDraft(),p=pages(doc),i=selected,blob=await renderPageBlob(p[i],i,p.length,doc);return {blob,file:new File([blob],doc.year+'-'+filename(p[i],i),{type:'image/png'})}}
 $('#share').onclick=()=>{if(!readyImage||!navigator.canShare?.({files:[readyImage.file]})){message(tr('系统分享不可用，请下载 PNG'));return}navigator.share({files:[readyImage.file],title:'Year in Taste'}).catch(e=>{if(e.name!=='AbortError')message(tr('分享失败，请下载 PNG'))})};
-$('#imageview').onclick=async()=>{try{dialogImage=await currentImage();if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(dialogImage.blob);$('#fullimage').src=imageUrl;$('#image-dialog').showModal()}catch(e){message(tr('图片生成失败，请重试'))}};$('#closeimage').onclick=()=>$('#image-dialog').close();$('#image-dialog').addEventListener('close',()=>{if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=null;$('#fullimage').removeAttribute('src');dialogImage=null});$('#dialogdownload').onclick=()=>{if(dialogImage)download(dialogImage.blob,dialogImage.file.name)};
+let imageViewSeq=0;
+$('#imageview').onclick=async()=>{
+ const seq=++imageViewSeq,revision=renderSeq,modeAtStart=document.body.dataset.mode;
+ const valid=()=>seq===imageViewSeq&&revision===renderSeq&&modeAtStart===document.body.dataset.mode;
+ try{
+  const next=await currentImage();
+  if(!valid()||[...document.querySelectorAll('dialog[open]')].some(d=>d.id!=='image-dialog'))return;
+  const nextUrl=URL.createObjectURL(next.blob);
+  if(imageUrl)URL.revokeObjectURL(imageUrl);
+  dialogImage=next;imageUrl=nextUrl;$('#fullimage').src=imageUrl;
+  if(!$('#image-dialog').open)$('#image-dialog').showModal();
+ }catch(e){if(valid())message(tr('图片生成失败，请重试'))}
+};
+$('#closeimage').onclick=()=>{imageViewSeq++;$('#image-dialog').close()};
+$('#image-dialog').addEventListener('close',()=>{if($('#image-dialog').open)return;imageViewSeq++;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=null;$('#fullimage').removeAttribute('src');dialogImage=null});$('#dialogdownload').onclick=()=>{if(dialogImage)download(dialogImage.blob,dialogImage.file.name)};
 function download(blob,name){let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
 function pngBlob(c){return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(Error(tr('无法生成图片'))),'image/png'))}function filename(p,i){return String(i+1).padStart(2,'0')+'-'+(p.kind==='cover'?'cover':p.kind==='summary'?'summary-'+(p.part+1):'award-'+(p.i+1))+'.png'}
 $('#png').onclick=async()=>{try{let doc=snapshotDraft(),p=pages(doc),i=selected;download(await renderPageBlob(p[i],i,p.length,doc),doc.year+'-'+filename(p[i],i));message(tr('已生成当前卡片'))}catch(e){message(tr('导出失败，请重试'))}};
