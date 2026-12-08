@@ -376,3 +376,43 @@ test('IME composition cancels stale searches and submits only committed text',as
  expect(await page.evaluate(()=>window.qaImePending.length)).toBe(2);
  await page.locator('#searchclose').click();await page.locator('#media-search').click();await expect(submit).toBeEnabled();
 });
+
+
+test('Temporary image canvases release backing stores on success and failure',async({page})=>{
+ await ready(page);
+ const result=await page.evaluate(async()=>{
+  // Isolate the explicitly tested operations from the initial debounced preview.
+  clearTimeout(previewTimer);renderSeq++;
+  const original=document.createElement.bind(document),created=[];
+  let fail=null;
+  document.createElement=function(tag,...args){
+   const node=original(tag,...args);
+   if(String(tag).toLowerCase()==='canvas'){
+    created.push(node);
+    if(fail==='encode')node.toBlob=callback=>callback(null);
+    if(fail==='draw')node.getContext=()=>{throw Error('test draw failure')};
+   }
+   return node;
+  };
+  const doc=snapshotDraft(),p=pages(doc);
+  async function check(operation,shouldFail=false){
+   const before=created.length;let failed=false;
+   try{await operation()}catch(e){failed=true}
+   const canvases=created.slice(before);
+   return {failed,shouldFail,count:canvases.length,sizes:canvases.map(c=>[c.width,c.height]),released:canvases.every(c=>c.width===1&&c.height===1)};
+  }
+  try{
+   const output=[];
+   for(let i=0;i<3;i++)output.push(await check(()=>renderPageBlob(p[0],0,p.length,doc)));
+   const source=original('canvas');source.width=24;source.height=32;source.getContext('2d').fillRect(0,0,24,32);
+   const blob=await new Promise(resolve=>source.toBlob(resolve,'image/png'));
+   output.push(await check(()=>resizeImage(blob)));
+   fail='encode';output.push(await check(()=>renderPageBlob(p[0],0,p.length,doc),true));
+   fail='draw';output.push(await check(()=>makeCanvas(p[0],0,p.length,doc),true));
+   output.push(await check(()=>resizeImage(blob),true));
+   return output;
+  }finally{document.createElement=original}
+ });
+ expect(result).toHaveLength(7);
+ for(const r of result){expect(r.count).toBeGreaterThan(0);expect(r.failed).toBe(r.shouldFail);expect(r.released,JSON.stringify(r)).toBe(true)}
+});
