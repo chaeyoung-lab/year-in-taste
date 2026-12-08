@@ -2,7 +2,7 @@
 
 Updated: 2026-12-08 (JST).
 
-当前方向：完成现有代码缺陷审查，随后优先适配 iPhone 主屏幕 Web App（PWA），再优化搜索和内容体验。
+当前方向：本轮前端缺陷修复已合并，等待最终 main 回归；随后进入 iPhone 主屏幕 Web App（PWA）基础适配，再优化搜索和内容体验。
 Current direction: finish targeted code review, prioritize iPhone PWA support, then improve search and content quality.
 
 本路线替代旧版固定发布日期及功能冻结计划。不指定发布日期，不按日期强行发布；以功能验证与数据安全为准。保留 local-first、无需登录、跨平台的产品定位。
@@ -15,20 +15,23 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 | MusicBrainz 调度、超时及封面处理 | PR #24 已合并 |
 | ListenBrainz 取消及异常处理 | PR #25 已合并 |
 | TMDB、IGDB、Open Library 超时、图片与调度修复 | PR #26 已合并 |
-| 中日文 IME 搜索保护 | PR #27 已合并，合并前自动化通过 |
+| 中日文 IME 搜索保护 | PR #27 已合并，后续 main 自动化通过 |
+| Canvas 图片资源释放 | PR #28 已合并，后续 main 自动化通过 |
+| 视频录制生命周期 | PR #29 已合并，合并前自动化通过 |
+| 高清图片弹窗异步保护 | PR #30 已合并，合并前自动化通过 |
 | 移动端响应式、触控、底部导航及部分安全区域 | 已实现 |
 | IndexedDB、JSON 备份、系统分享及图片/视频导出 | 已实现，真实 iPhone 验收仍需完成 |
 | Manifest、独立应用配置、专属图标、Service Worker | 尚未实现 |
 
-已确认的 main 基线：`baafcda5392ba3f622fdadbc1b054aef41790ee4`。合并后的 Regression QA 与 Pages 工作流通过；模拟 WebKit 不等于真实 iOS Safari 或主屏幕应用。线上实际提供商、长期存储、原生分享仍需真实环境验证。
+最近已验证的 main 基线：`23a0c19f0beb6c6b8bfb59bdba917eb6ab2ecaf1`，Regression QA 与 Pages 工作流通过。最新代码 `a01e26ddaf0318dc12dd5d96d6c4224654cf5ebf` 已合并 #29/#30，整体 CI 与部署待确认；模拟 WebKit 不等于真实 iOS Safari 或主屏幕应用。线上实际提供商、长期存储、原生分享仍需真实环境验证。
 
 ## 2. 开发顺序 / Development sequence
 
 | 阶段 | 范围 | 状态 |
 | --- | --- | --- |
 | 1 | 后端稳定性及数据导入修复 | 本轮完成 |
-| 2 | 前端代码审查：异步、Canvas、图片/视频、资源释放、多语言 | 进行中 |
-| 3 | PWA 基础：Manifest、图标、standalone、安全区域、键盘 | 待开发 |
+| 2 | 前端代码审查：异步、Canvas、图片/视频、资源释放、多语言 | 修复均已合并，待最终回归 |
+| 3 | PWA 基础：Manifest、图标、standalone、安全区域、键盘 | 下一阶段，先做安装与安全区域 |
 | 4 | 离线与数据安全：缓存更新、离线编辑及备份迁移 | 待开发 |
 | 5 | iPhone 真实使用体验：导出、分享、视频、性能 | 待验证及优化 |
 | 6 | 音乐搜索召回、排序、别名及海报视觉 | 后置 |
@@ -39,11 +42,12 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 
 - [x] 后端 API 及 JSON 导入保护本轮审查。
 - [x] PR #27 合并（`63857eb`）。
-- [ ] PR #27 合并后 main 回归及部署验证。
-- [ ] 异步渲染、Canvas 释放、连续图片导出及过期操作。PR #28 临时图片画布释放及异常回归已通过 CI 并合并（`fcd3e21`）；合并后回归及真机内存验证待确认。
-- [ ] 视频生成、取消、重试、缓存、资源释放及异常恢复。PR #29 录制取消、停止事件超时及帧异常修复已通过初次 CI；合并 #28 后解决测试文件冲突，新提交 `a441460` 待重新验证。真实编码与缓存恢复仍需验证。
-- [ ] 中英日混合内容、语言切换及移动端交互。动态 tr 文案键已核对，现有语言往返测试覆盖草稿与页面状态；真机交互尚未验证。
-- [ ] 其他前端事件监听、对象 URL、计时器生命周期。PR #30 修复高清图弹窗过时响应与重复打开竞态，待 CI。
+- [x] PR #27 合并后 main 回归及部署验证（后续 main `23a0c19`）。
+- [x] 本轮异步渲染、Canvas 释放与图片导出缺陷修复。PR #28 已合并（`fcd3e21`），后续 main `23a0c19` CI 通过；真机内存验证移至阶段 5。
+- [x] 本轮视频录制取消、停止事件超时及帧异常修复。PR #29 解决冲突后的 CI 通过，已合并（`f8ff868`）；真实编码与缓存恢复移至阶段 5。
+- [x] 本轮动态 tr 文案键核对及现有语言往返测试检查。真实设备中英日混合内容与交互留待阶段 5。
+- [x] 本轮已发现的事件监听、对象 URL 与过时响应问题。PR #30 已通过 CI 并合并（`a01e26d`）。
+- [ ] #29/#30 合并后最终 main 回归及部署确认；通过后结束本轮审查，不无限扩张范围。
 
 ## 4. PWA 实施范围 / PWA scope
 
@@ -116,6 +120,7 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 - [PR #27: IME composition](https://github.com/chaeyoung-lab/year-in-taste/pull/27), [pre-merge QA](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47945903165): passed; merged at `63857eb`.
 - [PR #28: temporary image canvas release](https://github.com/chaeyoung-lab/year-in-taste/pull/28): [CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47949008650), merged `fcd3e21`; real iPhone memory measurements not yet performed.
 
-- [PR #29: video recorder lifecycle](https://github.com/chaeyoung-lab/year-in-taste/pull/29): [Initial CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47948285574); merge conflict resolved in `a441460`, awaiting fresh CI. Synthetic recorder tests do not establish real-device encoding compatibility.
+- [PR #29: video recorder lifecycle](https://github.com/chaeyoung-lab/year-in-taste/pull/29): [Initial CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47948285574); merge conflict resolved in `a441460`, [fresh CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47950465752), merged `f8ff868`. Synthetic recorder tests do not establish real-device encoding compatibility.
 
-- [PR #30: high-resolution dialog stale-result guard](https://github.com/chaeyoung-lab/year-in-taste/pull/30): pending CI.
+- [PR #30: high-resolution dialog stale-result guard](https://github.com/chaeyoung-lab/year-in-taste/pull/30): [CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47951057629), merged `a01e26d`.
+- [Final combined regression](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960503340) and [Pages workflow](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960501096): pending at update.
