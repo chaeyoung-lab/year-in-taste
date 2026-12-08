@@ -401,7 +401,9 @@ test('PWA manifest and icons resolve within both deployment paths',()=>{
   const url=new URL('manifest.webmanifest',base);
   assert.equal(new URL(manifest.start_url,url).href,base);
   assert.equal(new URL(manifest.scope,url).href,base);
-  assert.equal(new URL(manifest.id,url).href,base);
+  // Omitted id defaults to the processed start_url (explicit relative ids use origin as base).
+  const start=new URL(manifest.start_url,url);
+  assert.equal(manifest.id===undefined?start.href:new URL(manifest.id,start.origin).href,base);
   for(const icon of manifest.icons){
    assert(new URL(icon.src,url).href.startsWith(base+'icons/'));
    const png=fs.readFileSync(icon.src);const [w,h]=icon.sizes.split('x').map(Number);
