@@ -21,8 +21,8 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 | 高清图片弹窗异步保护 | PR #30 已合并，合并前自动化通过 |
 | 移动端响应式、触控、底部导航及部分安全区域 | 已实现 |
 | IndexedDB、JSON 备份、系统分享及图片/视频导出 | 已实现，真实 iPhone 验收仍需完成 |
-| Manifest、独立应用配置、专属图标 | PR #32 已实现，待 CI/合并 |
-| Service Worker、离线缓存 | 尚未实现 |
+| Manifest、独立应用配置、专属图标 | PR #32 CI 通过，已合并 `fcf0fa0` |
+| Service Worker、离线缓存 | PR #34 已提交，待 CI/合并 |
 
 最近已验证的 main 基线：`b83f8e3a489515309eaa3a94b07640ba7cdfc51f`，Regression QA 与 Pages 工作流通过。#29/#30 合并后的 `a01e26d` 亦通过整体回归及 Pages 工作流；早期 `f8ff868` 有一次 MusicBrainz 短重试测试失败，PR #31 针对该边界单独修复，CI 通过并已合并 `cfeb0a0`。模拟 WebKit 不等于真实 iOS Safari 或主屏幕应用。线上实际提供商、长期存储、原生分享仍需真实环境验证。
 
@@ -32,8 +32,8 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 | --- | --- | --- |
 | 1 | 后端稳定性及数据导入修复 | 本轮完成 |
 | 2 | 前端代码审查：异步、Canvas、图片/视频、资源释放、多语言 | 本轮完成；真机验收后置 |
-| 3 | PWA 基础：Manifest、图标、standalone、安全区域、键盘 | 进行中，PR #32 安装基础待 CI |
-| 4 | 离线与数据安全：缓存更新、离线编辑及备份迁移 | 待开发 |
+| 3 | PWA 基础：Manifest、图标、standalone、安全区域、键盘 | #32 已合并；#33 整合后待 CI |
+| 4 | 离线与数据安全：缓存更新、离线编辑及备份迁移 | 开发中，#34 应用壳待 CI |
 | 5 | iPhone 真实使用体验：导出、分享、视频、性能 | 待验证及优化 |
 | 6 | 音乐搜索召回、排序、别名及海报视觉 | 后置 |
 
@@ -54,17 +54,17 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 ## 4. PWA 实施范围 / PWA scope
 
 ### P0 — 基础与数据安全
-- [ ] Web App Manifest：PR #32 已实现，使用相对 start URL、scope、由 start URL 默认确定应用 id、standalone 和品牌配色；新增双路径自动化验证，待 CI/合并。
-- [ ] 应用图标及 Apple Touch Icon：PR #32 已加入深绿/米白 Y. 标识，192/512/180 PNG，待 CI、合并及主屏幕实机确认。
-- [ ] iPhone 安装引导：PR #33 已实现可关闭的提示、设置内重新查看、独立模式隐藏及中英日文案；待 CI/合并及真机确认。
-- [ ] 独立模式、顶部/底部安全区域、横屏、动态视口及软键盘：PR #32 补充页面与弹窗安全区域；PR #33 加入聚焦输入时的 visualViewport 键盘遮挡保护。待 CI/合并及真机验证。
+- [ ] Web App Manifest：PR #32 已实现，使用相对 start URL、scope、由 start URL 默认确定应用 id、standalone 和品牌配色；双路径自动化验证通过，已合并 `fcf0fa0`；真机安装待确认。
+- [ ] 应用图标及 Apple Touch Icon：PR #32 已加入深绿/米白 Y. 标识，192/512/180 PNG，CI 通过并已合并；主屏幕实机确认待完成。
+- [ ] iPhone 安装引导：PR #33 已实现可关闭的提示、设置内重新查看、独立模式隐藏及中英日文案；初次 CI 通过；与 #32 整合后 `61b813f` 待新 CI 及真机确认。
+- [ ] 独立模式、顶部/底部安全区域、横屏、动态视口及软键盘：PR #32 安全区域修复已合并；PR #33 visualViewport 键盘保护初次 CI 通过，整合后待新 CI 及真机验证。
 - [ ] 验证 Safari 和主屏幕应用数据边界，不假设两者共享草稿。保留 JSON 迁移及备份提示。
 - [ ] 验证旧稿、恢复机制、存储失败及配额；如使用持久化请求，必须检测支持且拒绝时仍可编辑，不能承诺数据永不被清除。
 
 ### P1 — 离线、更新和系统集成
-- [ ] Service Worker 只管理明确的应用壳及静态资源；首次成功联网加载后支持离线启动。
-- [ ] 离线创建、编辑、保存、生成本地海报；在线搜索不可用时给出明确提示，保留手动输入。
-- [ ] 安全版本更新：避免长期旧页面、混用版本或强制刷新丢失未保存编辑；缓存升级不删除 IndexedDB、LocalStorage 或用户草稿。
+- [ ] PR #34：Service Worker 仅缓存同源、当前 scope 的根页面 HTML；首次成功安装缓存后离线启动，待 CI。
+- [ ] PR #34：离线启动、编辑、保存、PNG 导出及三语言离线搜索提示；新增浏览器回归，待 CI。
+- [ ] PR #34：在线导航网络优先，失败回退应用壳；不调用 skipWaiting、不强制刷新；只清理本应用当前 scope 的旧壳缓存。后续验证更新流程、缓存异常和真实设备。
 - [ ] 不默认缓存搜索词、私人草稿、用户上传文件或外部 API 响应；不扩大既有数据收集。
 - [ ] 验证 iPhone 文件导入、系统分享、相册保存；支持受限环境下的下载/手动保存替代路径。
 - [ ] 验证视频编码、播放、分享及取消重试；不承诺所有 iOS 版本均支持同一格式。
@@ -128,6 +128,8 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 - [Final combined regression](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960503340) and [Pages workflow](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960501096): passed; latest docs-only baseline `b83f8e3` also [regression passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960581170) and [Pages passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960580213).
 
 - [PR #31: MusicBrainz short retry wakeup](https://github.com/chaeyoung-lab/year-in-taste/pull/31): [CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48178974646), merged `cfeb0a0`. Earlier intermittent 429 regression [run](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/47960469360).
-- [PR #32: PWA foundation](https://github.com/chaeyoung-lab/year-in-taste/pull/32): revised manifest identity in `fac00af`, fresh CI pending; installation metadata, icons and safe areas only. No Service Worker or offline guarantee; iPhone installation and migration not verified.
+- [PR #32: PWA foundation](https://github.com/chaeyoung-lab/year-in-taste/pull/32): revised manifest identity in `fac00af`, [CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48180366496), merged `fcf0fa0`; installation metadata, icons and safe areas only. No Service Worker or offline guarantee; iPhone installation and migration not verified.
 
-- [PR #33: iOS install guide and keyboard protection](https://github.com/chaeyoung-lab/year-in-taste/pull/33): pending CI; backup guidance and synthetic viewport tests. No offline cache or schema changes.
+- [PR #33: iOS install guide and keyboard protection](https://github.com/chaeyoung-lab/year-in-taste/pull/33): [initial CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48180283837); conflict with #32 resolved in `61b813f`, combined CI pending; backup guidance and synthetic viewport tests. No offline cache or schema changes.
+
+- [PR #34: offline application shell](https://github.com/chaeyoung-lab/year-in-taste/pull/34): pending CI; network-first HTML fallback and offline manual entry; no API or draft caching, no forced refresh. Integration with #32/#33 and real iPhone offline acceptance pending.
