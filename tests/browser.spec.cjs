@@ -297,6 +297,31 @@ test('Summary preview and downloaded PNG contain identical pixels',async({page})
  const equal=await page.evaluate(async base64=>{let im=new Image();im.src='data:image/png;base64,'+base64;await im.decode();let c=document.createElement('canvas');c.width=1080;c.height=1350;c.getContext('2d').drawImage(im,0,0);let a=c.getContext('2d').getImageData(0,0,1080,1350).data,b=document.querySelector('#preview').getContext('2d').getImageData(0,0,1080,1350).data;return a.every((x,i)=>x===b[i])},png.toString('base64'));expect(equal).toBe(true);
 });
 
+
+test('High resolution image dialog ignores superseded requests and changed pages',async({page})=>{
+ await ready(page);await addAward(page,'Image race');await exportTab(page);
+ await page.evaluate(()=>{
+  const pending=[];window.qaImagePending=pending;
+  currentImage=()=>new Promise(resolve=>pending.push(name=>{const blob=new Blob([name],{type:'image/png'});resolve({blob,file:new File([blob],name+'.png',{type:'image/png'})})}));
+  document.querySelector('#imageview').click();document.querySelector('#imageview').click();
+ });
+ await page.evaluate(()=>window.qaImagePending[1]('new'));
+ await expect(page.locator('#image-dialog')).toBeVisible();
+ expect(await page.evaluate(()=>dialogImage.file.name)).toBe('new.png');
+ await page.evaluate(()=>window.qaImagePending[0]('old'));
+ expect(await page.evaluate(()=>dialogImage.file.name)).toBe('new.png');
+ await page.locator('#closeimage').click();await expect(page.locator('#image-dialog')).not.toBeVisible();
+ await page.waitForFunction(()=>dialogImage===null);
+ await page.evaluate(()=>{document.querySelector('#imageview').click();selectPage(selected===0?1:0);window.qaImagePending[2]('stale-page')});
+ await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,0)));
+ await expect(page.locator('#image-dialog')).not.toBeVisible();
+ expect(await page.evaluate(()=>dialogImage)).toBeNull();
+ await page.evaluate(()=>{document.querySelector('#imageview').click();window.qaImagePending[3]('current-page')});
+ await expect(page.locator('#image-dialog')).toBeVisible();
+ expect(await page.evaluate(()=>dialogImage.file.name)).toBe('current-page.png');
+ await page.locator('#closeimage').click();await page.waitForFunction(()=>dialogImage===null&&imageUrl===null);
+});
+
 test('Rapid search cancellation and reopen reject stale results and late cover application',async({page})=>{
  await ready(page);
  await page.evaluate(()=>{
