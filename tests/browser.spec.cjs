@@ -473,3 +473,23 @@ test('Video cancel without stop event and frame failure unlock controls and stop
  await expect(page.locator('#videodownload')).toBeDisabled();
  await page.locator('#motionclose').click();
 });
+
+test('Offline shell reload preserves and edits local draft, exports PNG, and never caches search',async({page,context})=>{
+ await ready(page);
+ await page.waitForFunction(()=>!!navigator.serviceWorker?.controller,{},{timeout:20000});
+ await page.locator('#name').fill('Offline QA');await saved(page);
+ await context.setOffline(true);
+ try{
+  await page.reload();await expect(page.locator('#name')).toHaveValue('Offline QA');
+  await addAward(page,'Offline work');await saved(page);
+  await page.locator('[data-media-category="movie"]').click();await page.locator('#media-search').click();
+  await page.locator('#searchquery').fill('private offline query');await page.locator('#searchsubmit').click();
+  await expect(page.locator('#searchstatus')).toContainText('离线状态');
+  await page.locator('#searchclose').click();
+  await exportTab(page);const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+  await page.reload();await expect(page.locator('#name')).toHaveValue('Offline QA');
+  await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Offline work');
+  const cached=await page.evaluate(async()=>{const names=(await caches.keys()).filter(k=>k.startsWith('year-in-taste-shell:'));return (await Promise.all(names.map(async n=>(await (await caches.open(n)).keys()).map(r=>r.url)))).flat()});
+  expect(cached).toEqual([new URL('/',page.url()).href]);
+ }finally{await context.setOffline(false)}
+});
