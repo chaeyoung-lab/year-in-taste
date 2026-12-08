@@ -473,3 +473,19 @@ test('Video cancel without stop event and frame failure unlock controls and stop
  await expect(page.locator('#videodownload')).toBeDisabled();
  await page.locator('#motionclose').click();
 });
+
+test('PWA install assets load without changing normal browser editing',async({page})=>{
+ await ready(page);
+ const result=await page.evaluate(async()=>{
+  const manifestUrl=document.querySelector('link[rel="manifest"]').href;
+  const manifest=await (await fetch(manifestUrl)).json();
+  const images=[...manifest.icons.map(i=>({url:new URL(i.src,manifestUrl).href,size:Number(i.sizes.split('x')[0])})),{url:document.querySelector('link[rel="apple-touch-icon"]').href,size:180}];
+  const decoded=await Promise.all(images.map(async entry=>{const im=new Image();im.src=entry.url;await im.decode();return [im.naturalWidth,im.naturalHeight,entry.size]}));
+  return {display:manifest.display,start:new URL(manifest.start_url,manifestUrl).href,decoded,viewport:document.querySelector('meta[name="viewport"]').content};
+ });
+ expect(result.display).toBe('standalone');expect(result.start).toBe(new URL('/',page.url()).href);
+ expect(result.viewport).toContain('viewport-fit=cover');
+ for(const [w,h,size] of result.decoded){expect(w).toBe(size);expect(h).toBe(size)}
+ await page.locator('#name').fill('PWA browser editing');await saved(page);await page.reload();
+ await expect(page.locator('#name')).toHaveValue('PWA browser editing');
+});
