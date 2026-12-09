@@ -2,8 +2,8 @@
 
 Updated: 2026-12-10 (JST).
 
-当前方向：v0.7.0 Beta PWA 基础开发已合并，进入真机验收；不扩大搜索与视觉优化范围，待核心流程确认。
-Current direction: v0.7.0 Beta PWA implementation merged; prioritize real-device acceptance before further search and visual improvements.
+当前方向：v0.7.0 Beta PWA 基础已合并；根据 iPhone 实际编辑反馈，进入 v0.8.0 Beta 编辑体验重构，优先解决连续新增与界面拥挤。保持既有数据结构、搜索和海报渲染，不扩大其他功能范围。
+Current direction: v0.8.0 Beta editor workflow redesign based on mobile feedback, while preserving v0.7.0 PWA, data and export functionality.
 
 本路线替代旧版固定发布日期及功能冻结计划。不指定发布日期，不按日期强行发布；以功能验证与数据安全为准。保留 local-first、无需登录、跨平台的产品定位。
 
@@ -136,3 +136,12 @@ Current direction: v0.7.0 Beta PWA implementation merged; prioritize real-device
 - [PR #34: offline application shell](https://github.com/chaeyoung-lab/year-in-taste/pull/34): initial unit passed but browser run failed (113 passed, 16 failed); integrated #32/#33 and isolated mocked API tests from SW tests in `8edb284`, with server-side connection outage replacing browser offline emulation, [final CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48202800767), merged `abd3b16`; network-first HTML fallback and offline manual entry; no API or draft caching, no forced refresh. Real iPhone offline acceptance pending; server-outage browser tests including WebKit passed, but actual flight-mode behavior is unverified.
 
 - [PR #35: bounded navigation and version transition](https://github.com/chaeyoung-lab/year-in-taste/pull/35): `9c13854`, [CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48424010941), merged `4e4943e`. Five-second request deadline, separate cache version and waiting-worker integration regression; no forced reload or data schema change.
+
+## v0.8.0 Beta — 编辑体验重构（已确认设计，分阶段实施）
+
+- [ ] Step 1 — 紧凑奖项卡片（封面、奖项/作品名称、分类与 Top N）、单一展开编辑、固定移动端新增入口、分类/奖项/榜单规模底部弹窗、完成并新增下一个。PR #36 已提交，待 CI/合并。保持当前会话分类与奖项选择；榜单规模默认恢复为单项。重命名视频卡片范围。暂保留原有编辑字段与操作。
+- [ ] Step 2 — 独立编辑界面、基础信息与高级选项分离、排行榜逐名次编辑；验证输入焦点、滚动位置和异步封面操作。
+- [ ] Step 3 — 分类筛选、独立排序/更多菜单、年鉴设置与数据管理收纳、桌面多栏布局。保持原始全局奖项顺序、海报预览及导出结果。
+- [ ] Step 4 — iPhone 真机连续新增与编辑、返回列表、切换分类、Top N、键盘、深色与中英日、备份迁移及原生分享；通过整体验收后再升级显示版本号。
+
+No schema migration; no new providers or poster rendering changes. Existing PWA acceptance remains required. Version stays v0.7.0 Beta until v0.8.0 scope is validated.
