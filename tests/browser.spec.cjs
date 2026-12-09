@@ -529,9 +529,10 @@ test('PWA install assets load without changing normal browser editing',async({pa
 
 test.describe('Service Worker integration (network outage at server)',()=>{
  test.use({serviceWorkers:'allow'});
- test('Offline shell reload preserves and edits local draft, exports PNG, and never caches search',async({page})=>{
+ test('Offline shell reload preserves and edits local draft, exports PNG, and never caches search',async({page,context})=>{
+  test.setTimeout(90000);
   const http=require('node:http');
-  const shell=await fs.readFile('index.html'),worker=await fs.readFile('sw.js');
+  const shell=await fs.readFile('index.html');let worker=await fs.readFile('sw.js','utf8');
   let available=true,networkAttempts=0;
   const server=http.createServer((req,res)=>{
    if(!available){networkAttempts++;req.socket.destroy();return}
@@ -565,6 +566,22 @@ test.describe('Service Worker integration (network outage at server)',()=>{
    expect(cached).toEqual([root]);
    available=true;await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('#name')).toHaveValue('Offline QA');
    await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Offline work');
+   // A new worker installs into a separate cache and waits; it must not reload an open editor.
+   await page.locator('#name').fill('Editing during update');
+   await page.evaluate(()=>{window.qaOpenSession='unchanged'});
+   worker=worker.replace("CACHE=PREFIX+'v2'","CACHE=PREFIX+'qa-next'");
+   await page.evaluate(async()=>{const registration=await navigator.serviceWorker.getRegistration();await registration.update()});
+   await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,{},{timeout:20000});
+   expect(await page.evaluate(()=>window.qaOpenSession)).toBe('unchanged');
+   await expect(page.locator('#name')).toHaveValue('Editing during update');await saved(page);
+   await page.close();
+   const next=await context.newPage();
+   await next.goto(root,{waitUntil:'domcontentloaded'});await expect(next.locator('#name')).toHaveValue('Editing during update');
+   await next.waitForFunction(async()=>{const keys=await caches.keys();return keys.some(k=>k.endsWith(':qa-next'))&&!keys.some(k=>k.endsWith(':v2'))},{},{timeout:20000});
+   available=false;
+   await next.reload({waitUntil:'domcontentloaded'});await expect(next.locator('#name')).toHaveValue('Editing during update');
+   await expect(next.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Offline work');
+
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve))}
  });
 });

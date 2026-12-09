@@ -3,7 +3,8 @@
 const SCOPE=new URL(self.registration.scope);
 const INDEX=new URL('index.html',SCOPE);
 const PREFIX='year-in-taste-shell:'+SCOPE.href+':';
-const CACHE=PREFIX+'v1';
+const CACHE=PREFIX+'v2';
+const NAVIGATION_TIMEOUT=5000;
 function shellURL(value){
  const url=new URL(value,SCOPE);
  return url.origin===SCOPE.origin&&!url.search&&!url.hash&&(url.pathname===SCOPE.pathname||url.pathname===INDEX.pathname);
@@ -28,14 +29,18 @@ self.addEventListener('activate',event=>{
  })());
 });
 async function navigation(request){
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),NAVIGATION_TIMEOUT);
  try{
-  const response=await fetch(request,{cache:'no-store'});
+  const response=await fetch(request,{cache:'no-store',signal:controller.signal});
+  // Complete the HTML body within the same deadline before replacing a working shell.
+  if(validShell(response))await response.clone().arrayBuffer();
   if(validShell(response)){
    // Cache failure must never prevent the user from opening the online editor.
    try{const cache=await caches.open(CACHE);await cache.put(SCOPE.href,response.clone())}catch(e){}
   }
   if(response.status<500)return response;
- }catch(e){}
+ }catch(e){}finally{clearTimeout(timer)}
  try{
   const cache=await caches.open(CACHE);
   const cached=await cache.match(SCOPE.href);
