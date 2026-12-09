@@ -526,3 +526,45 @@ test('PWA install assets load without changing normal browser editing',async({pa
  await page.locator('#name').fill('PWA browser editing');await saved(page);await page.reload();
  await expect(page.locator('#name')).toHaveValue('PWA browser editing');
 });
+
+test.describe('Service Worker integration (network outage at server)',()=>{
+ test.use({serviceWorkers:'allow'});
+ test('Offline shell reload preserves and edits local draft, exports PNG, and never caches search',async({page})=>{
+  const http=require('node:http');
+  const shell=await fs.readFile('index.html'),worker=await fs.readFile('sw.js');
+  let available=true,networkAttempts=0;
+  const server=http.createServer((req,res)=>{
+   if(!available){networkAttempts++;req.socket.destroy();return}
+   const url=new URL(req.url,'http://127.0.0.1');
+   if(url.pathname==='/'||url.pathname==='/index.html'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(shell)}
+   else if(url.pathname==='/sw.js'){res.writeHead(200,{'Content-Type':'application/javascript','Cache-Control':'no-store'});res.end(worker)}
+   else{res.writeHead(404);res.end()}
+  });
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
+  const root='http://127.0.0.1:'+server.address().port+'/';
+  try{
+   await page.goto(root,{waitUntil:'domcontentloaded'});
+   await expect(page.locator('#name')).toBeEditable();
+   await page.waitForFunction(()=>!!navigator.serviceWorker?.controller,{},{timeout:20000});
+   await page.locator('#name').fill('Offline QA');await saved(page);
+   available=false;
+   await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('#name')).toHaveValue('Offline QA');
+   expect(networkAttempts).toBeGreaterThan(0);
+   await addAward(page,'Offline work');await saved(page);
+   await page.locator('[data-media-category="movie"]').click();await page.locator('#media-search').click();
+   await page.locator('#searchquery').fill('private offline query');await page.locator('#searchsubmit').click();
+   await expect(page.locator('#searchstatus')).toContainText(/离线状态|网络连接不可用/);
+   await page.locator('#searchclose').click();
+   await exportTab(page);
+   await page.locator('#export-panel .export details > summary').click();
+   await expect(page.locator('#png')).toBeVisible();
+   const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(png.readUInt32BE(16)).toBe(1080);expect(png.readUInt32BE(20)).toBe(1350);
+   await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('#name')).toHaveValue('Offline QA');
+   await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Offline work');
+   const cached=await page.evaluate(async()=>{const names=(await caches.keys()).filter(k=>k.startsWith('year-in-taste-shell:'));return (await Promise.all(names.map(async n=>(await (await caches.open(n)).keys()).map(r=>r.url)))).flat()});
+   expect(cached).toEqual([root]);
+   available=true;await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('#name')).toHaveValue('Offline QA');
+   await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Offline work');
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve))}
+ });
+});

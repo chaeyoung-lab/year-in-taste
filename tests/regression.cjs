@@ -529,3 +529,28 @@ test('MusicBrainz cover stream deadline and oversized response cleanup',async()=
   assert.equal((await call()).status,413);assert(canceled);assert(pulled<4);
  }finally{global.fetch=orig}
 });
+
+test('Service Worker caches only scoped HTML navigation, preserves unrelated caches and falls back offline',async()=>{
+ const source=fs.readFileSync('sw.js','utf8');
+ for(const scope of ['https://year-in-taste.pages.dev/','https://chaeyoung-lab.github.io/year-in-taste/']){
+  const listeners={},stores=new Map(),deleted=[],calls=[];let offline=false,status=200,claimed=false;
+  const makeResponse=(body,status=200,url=scope,type='text/html')=>{const r=new Response(body,{status,headers:{'Content-Type':type}});Object.defineProperty(r,'url',{value:url});return r};
+  const cacheApi={open:async name=>{if(!stores.has(name))stores.set(name,new Map());const store=stores.get(name);return {put:async(k,v)=>store.set(k,v),match:async k=>store.get(k)?.clone()}},keys:async()=>[...stores.keys()],delete:async k=>{deleted.push(k);return stores.delete(k)}};
+  const self={registration:{scope},addEventListener:(name,fn)=>listeners[name]=fn,clients:{claim:async()=>{claimed=true}}};
+  const fetch=async(input,options)=>{calls.push(typeof input==='string'?input:input.url);if(offline)throw Error('offline');return makeResponse('shell '+status,status)};
+  const cachePrefix='year-in-taste-shell:'+scope+':';
+  stores.set(cachePrefix+'old',new Map());stores.set('unrelated',new Map());
+  new Function('self','caches','fetch',source)(self,cacheApi,fetch);
+  const life=async name=>{let promise;listeners[name]({waitUntil:p=>promise=p});await promise};
+  await life('install');await life('activate');assert(claimed);assert.deepEqual(deleted,[cachePrefix+'old']);assert(stores.has('unrelated'));
+  const navigate=(url,mode='navigate',method='GET')=>{let response;listeners.fetch({request:{url,mode,method},respondWith:p=>response=p});return response};
+  for(const path of ['api/musicbrainz?q=private','?q=private','icons/icon-192.png','other.html'])assert.equal(navigate(new URL(path,scope).href),undefined);
+  assert.equal(navigate(scope,'cors'),undefined);assert.equal(navigate(scope,'navigate','POST'),undefined);
+  assert.equal(navigate('https://other.example/'),undefined);
+  assert.equal(await (await navigate(scope)).text(),'shell 200');
+  status=503;assert.equal(await (await navigate(scope)).text(),'shell 200');
+  offline=true;assert.equal(await (await navigate(new URL('index.html',scope).href)).text(),'shell 200');
+  assert.deepEqual([...stores.get(cachePrefix+'v1').keys()],[scope]);
+  stores.get(cachePrefix+'v1').clear();assert.equal((await navigate(scope)).status,503);
+ }
+});
