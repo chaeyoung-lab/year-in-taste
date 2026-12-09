@@ -298,6 +298,43 @@ test('Summary preview and downloaded PNG contain identical pixels',async({page})
 });
 
 
+
+test('iOS install guide is dismissible, recoverable in settings, and hidden in standalone',async({page})=>{
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'});
+  Object.defineProperty(navigator,'standalone',{configurable:true,get:()=>sessionStorage.getItem('qa-standalone')==='1'});
+ });
+ await ready(page);
+ await expect(page.locator('#install-guide')).toBeVisible();
+ await expect(page.locator('#install-guide')).toContainText('JSON');
+ await page.locator('#install-dismiss').click();
+ await expect(page.locator('#install-guide')).not.toBeVisible();
+ await page.reload();await expect(page.locator('#install-guide')).not.toBeVisible();
+ await page.locator('#settings-open').click();await expect(page.locator('#install-help')).toBeVisible();
+ await page.locator('#settings-close').click();
+ await page.evaluate(()=>{sessionStorage.setItem('qa-standalone','1');localStorage.removeItem(installDismissKey)});
+ await page.reload();await expect(page.locator('#install-guide')).not.toBeVisible();
+ await page.locator('#settings-open').click();await expect(page.locator('#install-help')).not.toBeVisible();
+});
+test('Keyboard viewport guard affects focused input only and resets after blur',async({page})=>{
+ await ready(page);
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('#name').focus();
+ const result=await page.evaluate(()=>{
+  const root=document.documentElement;
+  const state=()=>({open:root.hasAttribute('data-keyboard-open'),height:root.style.getPropertyValue('--keyboard-height')});
+  syncKeyboardViewport({scale:1,height:500,offsetTop:12},844);
+  const keyboard=state();
+  syncKeyboardViewport({scale:2,height:500,offsetTop:12},844);
+  const zoom=state();
+  syncKeyboardViewport({scale:1,height:500,offsetTop:12},844);
+  document.activeElement.blur();
+  syncKeyboardViewport({scale:1,height:500,offsetTop:12},844);
+  return {keyboard,zoom,blur:state()};
+ });
+ expect(result).toEqual({keyboard:{open:true,height:'500px'},zoom:{open:false,height:''},blur:{open:false,height:''}});
+});
+
 test('High resolution image dialog ignores superseded requests and changed pages',async({page})=>{
  await ready(page);await addAward(page,'Image race');await exportTab(page);
  await page.evaluate(()=>{
