@@ -556,7 +556,9 @@ test.describe('Service Worker integration (network outage at server)',()=>{
    await expect(page.locator('#searchstatus')).toContainText(/离线状态|网络连接不可用/);
    await page.locator('#searchclose').click();
    await exportTab(page);
-   const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+   await page.locator('#export-panel .export details > summary').click();
+   await expect(page.locator('#png')).toBeVisible();
+   const png=await download(page,'#png');expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(png.readUInt32BE(16)).toBe(1080);expect(png.readUInt32BE(20)).toBe(1350);
    await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('#name')).toHaveValue('Offline QA');
    await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Offline work');
    const cached=await page.evaluate(async()=>{const names=(await caches.keys()).filter(k=>k.startsWith('year-in-taste-shell:'));return (await Promise.all(names.map(async n=>(await (await caches.open(n)).keys()).map(r=>r.url)))).flat()});
