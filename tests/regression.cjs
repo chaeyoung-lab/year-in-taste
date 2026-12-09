@@ -531,13 +531,13 @@ test('MusicBrainz cover stream deadline and oversized response cleanup',async()=
 });
 
 test('Service Worker caches only scoped HTML navigation, preserves unrelated caches and falls back offline',async()=>{
- const source=fs.readFileSync('sw.js','utf8');
+ const source=fs.readFileSync('sw.js','utf8').replace('NAVIGATION_TIMEOUT=5000','NAVIGATION_TIMEOUT=25');
  for(const scope of ['https://year-in-taste.pages.dev/','https://chaeyoung-lab.github.io/year-in-taste/']){
-  const listeners={},stores=new Map(),deleted=[],calls=[];let offline=false,status=200,claimed=false;
+  const listeners={},stores=new Map(),deleted=[],calls=[];let offline=false,status=200,claimed=false,stall=false,aborted=false;
   const makeResponse=(body,status=200,url=scope,type='text/html')=>{const r=new Response(body,{status,headers:{'Content-Type':type}});Object.defineProperty(r,'url',{value:url});return r};
   const cacheApi={open:async name=>{if(!stores.has(name))stores.set(name,new Map());const store=stores.get(name);return {put:async(k,v)=>store.set(k,v),match:async k=>store.get(k)?.clone()}},keys:async()=>[...stores.keys()],delete:async k=>{deleted.push(k);return stores.delete(k)}};
   const self={registration:{scope},addEventListener:(name,fn)=>listeners[name]=fn,clients:{claim:async()=>{claimed=true}}};
-  const fetch=async(input,options)=>{calls.push(typeof input==='string'?input:input.url);if(offline)throw Error('offline');return makeResponse('shell '+status,status)};
+  const fetch=async(input,options)=>{calls.push(typeof input==='string'?input:input.url);if(offline)throw Error('offline');if(stall)return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>{aborted=true;reject(Error('timeout'))},{once:true}));return makeResponse('shell '+status,status)};
   const cachePrefix='year-in-taste-shell:'+scope+':';
   stores.set(cachePrefix+'old',new Map());stores.set('unrelated',new Map());
   new Function('self','caches','fetch',source)(self,cacheApi,fetch);
@@ -548,9 +548,10 @@ test('Service Worker caches only scoped HTML navigation, preserves unrelated cac
   assert.equal(navigate(scope,'cors'),undefined);assert.equal(navigate(scope,'navigate','POST'),undefined);
   assert.equal(navigate('https://other.example/'),undefined);
   assert.equal(await (await navigate(scope)).text(),'shell 200');
+  stall=true;assert.equal(await (await navigate(scope)).text(),'shell 200');assert(aborted);stall=false;
   status=503;assert.equal(await (await navigate(scope)).text(),'shell 200');
   offline=true;assert.equal(await (await navigate(new URL('index.html',scope).href)).text(),'shell 200');
-  assert.deepEqual([...stores.get(cachePrefix+'v1').keys()],[scope]);
-  stores.get(cachePrefix+'v1').clear();assert.equal((await navigate(scope)).status,503);
+  assert.deepEqual([...stores.get(cachePrefix+'v2').keys()],[scope]);
+  stores.get(cachePrefix+'v2').clear();assert.equal((await navigate(scope)).status,503);
  }
 });
