@@ -1,9 +1,9 @@
 # Year in Taste — 开发路线与验收 / Roadmap & acceptance
 
-Updated: 2026-12-09 (JST).
+Updated: 2026-12-10 (JST).
 
-当前方向：本轮前端审查收尾，进入 iPhone 主屏幕 Web App（PWA）基础适配。保留单独的 MusicBrainz 短重试边界修复，再优化搜索和内容体验。
-Current direction: finish targeted code review, prioritize iPhone PWA support, then improve search and content quality.
+当前方向：v0.7.0 Beta PWA 基础开发已合并，进入真机验收；不扩大搜索与视觉优化范围，待核心流程确认。
+Current direction: v0.7.0 Beta PWA implementation merged; prioritize real-device acceptance before further search and visual improvements.
 
 本路线替代旧版固定发布日期及功能冻结计划。不指定发布日期，不按日期强行发布；以功能验证与数据安全为准。保留 local-first、无需登录、跨平台的产品定位。
 
@@ -23,8 +23,9 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 | IndexedDB、JSON 备份、系统分享及图片/视频导出 | 已实现，真实 iPhone 验收仍需完成 |
 | Manifest、独立应用配置、专属图标 | PR #32 CI 通过，已合并 `fcf0fa0` |
 | Service Worker、离线缓存 | PR #34 CI 全通过并已合并 `abd3b16`；真机待验收 |
+| 弱网保护、版本等待更新 | PR #35 CI 通过并已合并 `4e4943e`；真机待验收 |
 
-最近已验证的 main 基线：`b83f8e3a489515309eaa3a94b07640ba7cdfc51f`，Regression QA 与 Pages 工作流通过。#29/#30 合并后的 `a01e26d` 亦通过整体回归及 Pages 工作流；早期 `f8ff868` 有一次 MusicBrainz 短重试测试失败，PR #31 针对该边界单独修复，CI 通过并已合并 `cfeb0a0`。模拟 WebKit 不等于真实 iOS Safari 或主屏幕应用。线上实际提供商、长期存储、原生分享仍需真实环境验证。
+最近已验证的 main 基线：`abd3b16bd5379545ff47c23726fd0c717843ee41`，Regression QA 与 Pages 工作流通过。PR #35 已通过合并前 CI；合并后的 main 与版本号更新部署仍需确认。#29/#30 合并后的 `a01e26d` 亦通过整体回归及 Pages 工作流；早期 `f8ff868` 有一次 MusicBrainz 短重试测试失败，PR #31 针对该边界单独修复，CI 通过并已合并 `cfeb0a0`。模拟 WebKit 不等于真实 iOS Safari 或主屏幕应用。线上实际提供商、长期存储、原生分享仍需真实环境验证。
 
 ## 2. 开发顺序 / Development sequence
 
@@ -33,7 +34,7 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 | 1 | 后端稳定性及数据导入修复 | 本轮完成 |
 | 2 | 前端代码审查：异步、Canvas、图片/视频、资源释放、多语言 | 本轮完成；真机验收后置 |
 | 3 | PWA 基础：Manifest、图标、standalone、安全区域、键盘 | #32/#33 已合并；最终真机验证待完成 |
-| 4 | 离线与数据安全：缓存更新、离线编辑及备份迁移 | #34 已合并；#35 更新与弱网保护待 CI |
+| 4 | 离线与数据安全：缓存更新、离线编辑及备份迁移 | #34/#35 已合并；数据迁移与真机验收待完成 |
 | 5 | iPhone 真实使用体验：导出、分享、视频、性能 | 待验证及优化 |
 | 6 | 音乐搜索召回、排序、别名及海报视觉 | 后置 |
 
@@ -64,7 +65,7 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 ### P1 — 离线、更新和系统集成
 - [x] PR #34：Service Worker 仅缓存同源、当前 scope 的根页面 HTML；离线启动模拟集成通过，已合并 `abd3b16`。
 - [x] PR #34：离线启动、编辑、保存、PNG 导出及离线搜索提示；三类浏览器集成测试通过，真实 iPhone 飞行模式另行验收。
-- [ ] PR #34 网络优先回退应用壳已合并；PR #35 增加 5 秒导航请求时限、完整 HTML 后写入缓存、版本缓存升级及编辑中等待更新回归，待 CI。两者均不调用 skipWaiting 或强制刷新。
+- [x] PR #34/#35 网络优先回退、5 秒导航时限、完整 HTML 后写入缓存、版本缓存升级及编辑中等待更新自动化验证通过，已合并；真机验收待完成。两者均不调用 skipWaiting 或强制刷新。
 - [x] PR #34 仅缓存明确应用壳，自动化验证排除搜索词、API 和其他资源；不扩大既有数据收集。
 - [ ] 验证 iPhone 文件导入、系统分享、相册保存；支持受限环境下的下载/手动保存替代路径。
 - [ ] 验证视频编码、播放、分享及取消重试；不承诺所有 iOS 版本均支持同一格式。
@@ -134,4 +135,4 @@ Current direction: finish targeted code review, prioritize iPhone PWA support, t
 
 - [PR #34: offline application shell](https://github.com/chaeyoung-lab/year-in-taste/pull/34): initial unit passed but browser run failed (113 passed, 16 failed); integrated #32/#33 and isolated mocked API tests from SW tests in `8edb284`, with server-side connection outage replacing browser offline emulation, [final CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48202800767), merged `abd3b16`; network-first HTML fallback and offline manual entry; no API or draft caching, no forced refresh. Real iPhone offline acceptance pending; server-outage browser tests including WebKit passed, but actual flight-mode behavior is unverified.
 
-- [PR #35: bounded navigation and version transition](https://github.com/chaeyoung-lab/year-in-taste/pull/35): `9c13854`, pending CI. Five-second request deadline, separate cache version and waiting-worker integration regression; no forced reload or data schema change.
+- [PR #35: bounded navigation and version transition](https://github.com/chaeyoung-lab/year-in-taste/pull/35): `9c13854`, [CI passed](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48424010941), merged `4e4943e`. Five-second request deadline, separate cache version and waiting-worker integration regression; no forced reload or data schema change.

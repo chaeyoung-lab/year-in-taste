@@ -10,9 +10,20 @@ Personal annual rankings and poster editor. No account required. Drafts and imag
 
 - Production / 正式站：[Cloudflare Pages](https://year-in-taste.pages.dev/)
 - Static fallback / 纯静态备用站：[GitHub Pages](https://chaeyoung-lab.github.io/year-in-taste/)
-- This README documents development through v0.6.6; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
-  本文档记录至 v0.6.6；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
+- This README documents development through v0.7.0 Beta; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
+  本文档记录至 v0.7.0 Beta；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
 
+## v0.7.0 Beta — Installable web app / 主屏幕应用
+
+- Install from Safari via Add to Home Screen. The app includes its own icons, standalone display and mobile safe-area/keyboard adjustments.
+- After a successful online visit and Service Worker installation, the editor can reopen from its cached HTML when the network fails. Manual editing, local saving and PNG export passed server-outage browser integration tests. Online search still needs connectivity.
+- The Service Worker caches only the scoped application shell, not drafts, uploads or API responses. Updates do not force a reload of active editing sessions. Storage schema remains 2.
+- Export a JSON backup before installation; Safari and installed-app storage must not be assumed identical. Real iPhone installation, flight-mode relaunch, photo saving, video and migration remain unverified.
+
+- Safari 可添加到主屏幕，支持独立窗口、专属图标、安全区域及键盘基础适配。
+- 首次联网访问并成功安装 Service Worker 后，断网可通过缓存打开编辑器；离线编辑、保存和 PNG 导出已通过模拟服务器断网的浏览器集成测试。在线搜索仍需联网。
+- Service Worker 只缓存当前 scope 的应用壳，不缓存草稿、上传文件或 API 响应；更新不强制刷新编辑页面。数据 schemaVersion 仍为 2。
+- 安装前请导出 JSON 备份；不要假设 Safari 与主屏幕应用共享存储。真实 iPhone 安装、飞行模式启动、相册保存、视频及迁移仍待验收。
 
 ## Deployment / 部署
 Deploy `index.html` at the root of a public GitHub repository. Settings → Pages → Deploy from a branch → main → /(root) → Save. This is the static fallback; online search requires Cloudflare Pages Functions, as described below.
