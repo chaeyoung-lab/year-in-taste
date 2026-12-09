@@ -394,6 +394,27 @@ test('Song adapter uses public popularity batch and survives upstream failure',a
  }finally{global.fetch=orig}
 });
 
+test('PWA manifest and icons resolve within both deployment paths',()=>{
+ const manifest=JSON.parse(fs.readFileSync('manifest.webmanifest','utf8'));
+ assert.equal(manifest.display,'standalone');
+ for(const base of ['https://year-in-taste.pages.dev/','https://chaeyoung-lab.github.io/year-in-taste/']){
+  const url=new URL('manifest.webmanifest',base);
+  assert.equal(new URL(manifest.start_url,url).href,base);
+  assert.equal(new URL(manifest.scope,url).href,base);
+  // Omitted id defaults to the processed start_url (explicit relative ids use origin as base).
+  const start=new URL(manifest.start_url,url);
+  assert.equal(manifest.id===undefined?start.href:new URL(manifest.id,start.origin).href,base);
+  for(const icon of manifest.icons){
+   assert(new URL(icon.src,url).href.startsWith(base+'icons/'));
+   const png=fs.readFileSync(icon.src);const [w,h]=icon.sizes.split('x').map(Number);
+   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+   assert.equal(png.readUInt32BE(16),w);assert.equal(png.readUInt32BE(20),h);
+  }
+ }
+ const apple=fs.readFileSync('icons/apple-touch-icon.png');
+ assert.equal(apple.readUInt32BE(16),180);assert.equal(apple.readUInt32BE(20),180);
+});
+
 test('MusicBrainz distinguishes upstream overload and local cooldown, retries only short explicit Retry-After',async()=>{
  const load=async label=>(await import('data:text/javascript;base64,'+Buffer.from(musicAdapterSource()+'\n// '+label).toString('base64'))).onRequestGet;
  const call=(handler,q)=>handler({request:new Request('https://example.test/api/musicbrainz?'+new URLSearchParams({kind:'artist',q}))});
