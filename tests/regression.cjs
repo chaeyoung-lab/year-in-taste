@@ -447,16 +447,16 @@ test('Middleware identifies site-side rate limit and bypasses upstream',async()=
 
 test('backup import guards against edits, replacement and storage conflict during file read',async()=>{
  const build=new Function(section('function canImportBackup(){',"$('#restore').onclick=")+`
- let initialized=true,storageBusy=false,conflicted=false,editVersion=0,state={name:'original',awards:[]},selected=2,opened=new Set(['old']),rendered=0,confirmed=true;
+ let initialized=true,storageBusy=false,conflicted=false,editVersion=0,state={name:'original',awards:[]},selected=2,opened=new Set(['old']),advancedOpened=new Set(['old']),rendered=0,confirmed=true;
  const tr=s=>s,message=()=>{},clean=x=>{if(!Array.isArray(x.awards))throw Error('invalid');return x},confirm=()=>confirmed,renderAll=()=>{rendered++};
- return {importBackup,get state(){return state},get rendered(){return rendered},get selected(){return selected},opened,edit(){editVersion++;state.name='edited'},replace(){state={name:'replacement',awards:[]}},conflict(){conflicted=true},busy(){storageBusy=true},cancel(){confirmed=false}};
+ return {importBackup,get state(){return state},get rendered(){return rendered},get selected(){return selected},opened,advancedOpened,edit(){editVersion++;state.name='edited'},replace(){state={name:'replacement',awards:[]}},conflict(){conflicted=true},busy(){storageBusy=true},cancel(){confirmed=false}};
  `);
  const data=JSON.stringify({name:'imported',awards:[{id:'new'}]});
  for(const mutate of ['edit','replace','conflict','busy']){
   const h=build();let resolve;const task=h.importBackup({text:()=>new Promise(r=>{resolve=r})});h[mutate]();resolve(data);
   assert.equal(await task,false,mutate);assert.notEqual(h.state.name,'imported');assert.equal(h.rendered,0);
  }
- const h=build();assert.equal(await h.importBackup({text:async()=>data}),true);assert.equal(h.state.name,'imported');assert.equal(h.selected,0);assert.deepEqual([...h.opened],['new']);assert.equal(h.rendered,1);
+ const h=build();assert.equal(await h.importBackup({text:async()=>data}),true);assert.equal(h.state.name,'imported');assert.equal(h.selected,0);assert.deepEqual([...h.opened],[]);assert.deepEqual([...h.advancedOpened],[]);assert.equal(h.rendered,1);
  const bad=build();assert.equal(await bad.importBackup({text:async()=>'{bad'}),false);assert.equal(bad.state.name,'original');
  const canceled=build();canceled.cancel();assert.equal(await canceled.importBackup({text:async()=>data}),false);assert.equal(canceled.state.name,'original');
  const blocked=build();blocked.conflict();assert.equal(await blocked.importBackup({text:async()=>{throw Error('must not read')}}),false);assert.equal(blocked.state.name,'original');
