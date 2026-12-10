@@ -3,20 +3,24 @@ const fs=require('node:fs/promises');
 async function ready(page){
  await page.goto('/');
  await expect(page.locator('.layout')).not.toHaveAttribute('inert','');
- await expect(page.locator('#name')).toBeEditable();
+ await expect(page.locator('#year-open')).toBeVisible();
 }
 async function saved(page){await expect(page.locator('#saved')).toContainText('已保存在本机')}
 async function tab(page,name){let b=page.locator('[data-tab="'+name+'"]');if(await b.isVisible())await b.click()}
 async function edit(page){await tab(page,'edit')}
+async function openManagement(page,id){const d=page.locator('#'+id+'-dialog');if(await d.isVisible())return;const trigger=page.locator('#'+id+'-open');if(!await trigger.isVisible())await leaveAward(page);await trigger.click();await expect(d).toBeVisible()}
+async function closeManagement(page,id){if(await page.locator('#'+id+'-dialog').isVisible())await page.locator('#'+id+'-close').click()}
+async function fillName(page,value){await openManagement(page,'year');await page.locator('#name').fill(value);await closeManagement(page,'year')}
+async function chooseTheme(page,name){await openManagement(page,'year');await page.locator('#themes').getByRole('button',{name}).click();await closeManagement(page,'year')}
 async function leaveAward(page){const back=page.locator('#award-list-back');if(await back.isVisible())await back.click()}
 async function showRank(a,n){const b=a.locator('[data-rank="'+n+'"] .rank-summary');if(await b.count()&&await b.getAttribute('aria-expanded')!=='true')await b.click()}
 async function showAdvanced(a){const d=a.locator('.award-advanced');if(await d.getAttribute('open')===null)await d.locator('summary').click()}
 async function exportTab(page){await tab(page,'export')}
 async function openAdd(page){if(await page.locator('#create-dialog').isVisible())return;const mobile=page.locator('#mobile-add');await (await mobile.isVisible()?mobile:page.locator('#award-create-open')).click();await expect(page.locator('#create-dialog')).toBeVisible()}
 async function addAward(page,title){await edit(page);await openAdd(page);await page.locator('#add').click();await page.locator('.award').last().getByPlaceholder('获奖作品 / 人物',{exact:true}).fill(title)}
-async function download(page,id){const active=id==='#backup'&&await page.locator('#award-list-back').isVisible()?await page.locator('.award.editing').getAttribute('data-id'):null;if(active)await leaveAward(page);let d=page.waitForEvent('download');await page.locator(id).click();let file=await d;const bytes=await fs.readFile(await file.path());if(active)await page.locator('.award[data-id="'+active+'"]').locator('.award-summary').click();return bytes}
+async function download(page,id){const active=id==='#backup'&&await page.locator('#award-list-back').isVisible()?await page.locator('.award.editing').getAttribute('data-id'):null;if(active)await leaveAward(page);if(id==='#backup')await openManagement(page,'data');let d=page.waitForEvent('download');await page.locator(id).click();let file=await d;const bytes=await fs.readFile(await file.path());if(id==='#backup')await closeManagement(page,'data');if(active)await page.locator('.award[data-id="'+active+'"]').locator('.award-summary').click();return bytes}
 test('draft persists after reload; award CRUD and reorder',async({page})=>{
- await ready(page);await page.locator('#name').fill('QA 年鉴');await addAward(page,'FIRST');await addAward(page,'SECOND');
+ await ready(page);await fillName(page,'QA 年鉴');await addAward(page,'FIRST');await addAward(page,'SECOND');
  await leaveAward(page);await page.locator('#award-sort').click();await page.locator('.award').last().getByRole('button',{name:'上移奖项'}).click();await page.locator('#award-sort').click();
  await saved(page);await page.reload();await expect(page.locator('#name')).toHaveValue('QA 年鉴');
  await expect(page.locator('.award')).toHaveCount(2);
@@ -27,18 +31,18 @@ test('draft persists after reload; award CRUD and reorder',async({page})=>{
 test('legacy LocalStorage draft migration',async({page})=>{
  await page.addInitScript(()=>{if(!localStorage.getItem('qa-seeded')){localStorage.setItem('year-in-taste-v1',JSON.stringify({name:'旧版 QA',year:2025,theme:'night',awards:[{label:'旧奖项',title:'旧作品',fit:'crop'}]}));localStorage.setItem('qa-seeded','1')}});
  await ready(page);await expect(page.locator('#name')).toHaveValue('旧版 QA');await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('旧作品');
- await page.locator('#name').fill('新版 QA');await saved(page);await page.reload();await expect(page.locator('#name')).toHaveValue('新版 QA');
+ await fillName(page,'新版 QA');await saved(page);await page.reload();await expect(page.locator('#name')).toHaveValue('新版 QA');
 });
 test('previous successful version can be restored',async({page})=>{
- await ready(page);await page.locator('#name').fill('Version A');await saved(page);await page.locator('#name').fill('Version B');await saved(page);
- page.once('dialog',d=>d.accept());await page.locator('#restoreprevious').click();await expect(page.locator('#name')).toHaveValue('Version A');await saved(page);
+ await ready(page);await fillName(page,'Version A');await saved(page);await fillName(page,'Version B');await saved(page);
+ await openManagement(page,'data');page.once('dialog',d=>d.accept());await page.locator('#restoreprevious').click();await closeManagement(page,'data');await expect(page.locator('#name')).toHaveValue('Version A');await saved(page);
 });
 test('two tabs do not silently overwrite a newer draft',async({page,context})=>{
- await ready(page);await page.locator('#name').fill('Initial');await saved(page);
+ await ready(page);await fillName(page,'Initial');await saved(page);
  const other=await context.newPage();await ready(other);await expect(other.locator('#name')).toHaveValue('Initial');
- await page.locator('#name').fill('Remote saved');await saved(page);
+ await fillName(page,'Remote saved');await saved(page);
  await expect(other.locator('#saved')).toContainText('存在冲突');
- await other.locator('#name').fill('Stale tab');await expect(other.locator('#recoverybar')).toBeVisible();await other.close();
+ await fillName(other,'Stale tab');await expect(other.locator('#recoverybar')).toBeVisible();await other.close();
  await page.reload();await expect(page.locator('#name')).toHaveValue('Remote saved');
 });
 test('image upload, manual layout and valid PNG export',async({page})=>{
@@ -53,10 +57,10 @@ test('image upload, manual layout and valid PNG export',async({page})=>{
  expect(errors).toEqual([]);
 });
 test('JSON export and import round trip',async({page})=>{
- await ready(page);await page.locator('#name').fill('Backup QA');await addAward(page,'Saved Award');await saved(page);
+ await ready(page);await fillName(page,'Backup QA');await addAward(page,'Saved Award');await saved(page);
  const b=await download(page,'#backup');const json=JSON.parse(b.toString());expect(json.schemaVersion).toBe(2);expect(json.awards[0].title).toBe('Saved Award');
- await leaveAward(page);await page.locator('#name').fill('Temporary');await saved(page);
- page.once('dialog',d=>d.accept());await page.locator('#importfile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:b});
+ await leaveAward(page);await fillName(page,'Temporary');await saved(page);
+ await openManagement(page,'data');page.once('dialog',d=>d.accept());await page.locator('#importfile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:b});await expect(page.locator('#name')).toHaveValue('Backup QA');await closeManagement(page,'data');
  await expect(page.locator('#name')).toHaveValue('Backup QA');await saved(page);
 });
 test('group gallery, collage and ZIP',async({page})=>{
@@ -161,10 +165,10 @@ test('IGDB game search and editable offline fallback',async({page})=>{
  });
 
  test('editorial welcome and new themes preserve local draft and exported dimensions',async({page})=>{
- await ready(page);await expect(page.locator('.editorial-hero')).toBeVisible();await page.locator('#hero-start').click();await expect(page.locator('#name')).toBeFocused();await page.locator('#name').fill('Editorial QA');await addAward(page,'A favorite');await leaveAward(page);await page.locator('#themes').getByRole('button',{name:'森林年鉴'}).click();await saved(page);let j=JSON.parse((await download(page,'#backup')).toString());expect(j.theme).toBe('editorial');expect(j.name).toBe('Editorial QA');expect(j.awards.length).toBe(1);await page.reload();await expect(page.locator('#name')).toHaveValue('Editorial QA');await expect(page.locator('#themes').getByRole('button',{name:'森林年鉴'})).toHaveAttribute('aria-pressed','true');await exportTab(page);await expect(page.locator('#preview')).toHaveAttribute('width','1080');await expect(page.locator('#preview')).toHaveAttribute('height','1350');
+ await ready(page);await expect(page.locator('.editorial-hero')).toBeVisible();await page.locator('#hero-start').click();await expect(page.locator('#name')).toBeFocused();await fillName(page,'Editorial QA');await addAward(page,'A favorite');await leaveAward(page);await chooseTheme(page,'森林年鉴');await saved(page);let j=JSON.parse((await download(page,'#backup')).toString());expect(j.theme).toBe('editorial');expect(j.name).toBe('Editorial QA');expect(j.awards.length).toBe(1);await page.reload();await expect(page.locator('#name')).toHaveValue('Editorial QA');await openManagement(page,'year');await expect(page.locator('#themes').getByRole('button',{name:'森林年鉴'})).toHaveAttribute('aria-pressed','true');await closeManagement(page,'year');await exportTab(page);await expect(page.locator('#preview')).toHaveAttribute('width','1080');await expect(page.locator('#preview')).toHaveAttribute('height','1350');
  });
  test('hero sample cannot overwrite a draft without confirmation',async({page})=>{
- await ready(page);await page.locator('#name').fill('Keep my draft');await saved(page);page.once('dialog',d=>d.dismiss());await page.locator('#hero-demo').click();await expect(page.locator('#name')).toHaveValue('Keep my draft');
+ await ready(page);await fillName(page,'Keep my draft');await saved(page);page.once('dialog',d=>d.dismiss());await page.locator('#hero-demo').click();await expect(page.locator('#name')).toHaveValue('Keep my draft');
  });
 
  test('product copy keeps essential privacy and help without duplicate introductions',async({page})=>{await ready(page);await expect(page.locator('.hero-copy h2')).toHaveText('我的年度最佳');await expect(page.locator('#quickdemo')).toHaveCount(0);await expect(page.locator('#studio-settings .intro')).toHaveCount(0);await expect(page.locator('footer')).toContainText('无需登录');await expect(page.locator('footer')).toContainText('This product uses the TMDB API');await exportTab(page);await expect(page.locator('.export-help')).toBeVisible();await expect(page.locator('.export-help')).not.toHaveAttribute('open','');});
@@ -188,9 +192,9 @@ test('rank search selects cover for non-first place in all five media categories
 });
 
 test('storage manager cleans video and history without deleting current draft, then full reset',async({page})=>{
- await ready(page);await page.locator('#name').fill('Old');await saved(page);await page.locator('#name').fill('Keep current');await addAward(page,'Keep award');await saved(page);
+ await ready(page);await fillName(page,'Old');await saved(page);await fillName(page,'Keep current');await addAward(page,'Keep award');await saved(page);
  await page.evaluate(()=>new Promise((resolve,reject)=>{let r=indexedDB.open('year-in-taste-mobile',1);r.onsuccess=()=>{let db=r.result,tx=db.transaction('drafts','readwrite');tx.objectStore('drafts').put({blob:{size:2048},createdAt:Date.now()},'v2-last-video');tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error)}));
- await leaveAward(page);await page.locator('#storage-panel summary').click();await expect(page.locator('#storage-video')).toHaveText('2 KB');
+ await leaveAward(page);await openManagement(page,'data');await page.locator('#storage-panel summary').click();await expect(page.locator('#storage-video')).toHaveText('2 KB');
  await page.locator('#storage-clear-video').click();await expect(page.locator('#storage-video')).toHaveText('0 KB');await expect(page.locator('#name')).toHaveValue('Keep current');
  page.once('dialog',d=>d.accept());await page.locator('#storage-clear-history').click();await expect(page.locator('#restoreprevious')).toBeDisabled();await expect(page.locator('#storage-history')).toHaveText('0 KB');await expect(page.locator('#name')).toHaveValue('Keep current');
  page.once('dialog',d=>d.dismiss());await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('Keep current');
@@ -198,15 +202,15 @@ test('storage manager cleans video and history without deleting current draft, t
  await page.reload();await expect(page.locator('#name')).toHaveValue('我的年度最佳');await expect(page.locator('.award')).toHaveCount(0);await expect(page.locator('#restoreprevious')).toBeDisabled();
 });
 test('full reset in another tab blocks stale draft overwrite',async({page,context})=>{
- await ready(page);await page.locator('#name').fill('Private');await saved(page);const other=await context.newPage();await ready(other);await expect(other.locator('#name')).toHaveValue('Private');
- await page.locator('#storage-panel summary').click();const accept=d=>d.accept();page.on('dialog',accept);await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('我的年度最佳');page.off('dialog',accept);await expect(other.locator('#saved')).toContainText('存在冲突');await other.locator('#name').fill('Stale');await other.close();await page.reload();await expect(page.locator('#name')).toHaveValue('我的年度最佳');
+ await ready(page);await fillName(page,'Private');await saved(page);const other=await context.newPage();await ready(other);await expect(other.locator('#name')).toHaveValue('Private');
+ await openManagement(page,'data');await page.locator('#storage-panel summary').click();const accept=d=>d.accept();page.on('dialog',accept);await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('我的年度最佳');page.off('dialog',accept);await expect(other.locator('#saved')).toContainText('存在冲突');await fillName(other,'Stale');await other.close();await page.reload();await expect(page.locator('#name')).toHaveValue('我的年度最佳');
 });
 
 test.describe('English system language',()=>{
  test.use({locale:'en-US'});
  test('localizes menus, search and new awards without translating existing content',async({page})=>{
   await ready(page);await expect(page.locator('html')).toHaveAttribute('lang','en');await expect(page.locator('.hero-copy h2')).toHaveText('My Year in Review');await expect(page.locator('#name')).toHaveValue('My Year in Review');
-  await page.locator('#name').fill('我的私人标题');await openAdd(page);await page.locator('[data-media-category="music"]').click();await expect(page.locator('#media-subtype option').nth(1)).toHaveText('Album of the Year');await openAdd(page);await page.locator('#media-subtype').selectOption('1');await page.locator('#media-manual').click();await expect(page.locator('.award').last().getByPlaceholder('Award name',{exact:true})).toHaveValue('Album of the Year');await expect(page.locator('.award').last().getByPlaceholder('Work / Person',{exact:true})).toBeVisible();
+  await fillName(page,'我的私人标题');await openAdd(page);await page.locator('[data-media-category="music"]').click();await expect(page.locator('#media-subtype option').nth(1)).toHaveText('Album of the Year');await openAdd(page);await page.locator('#media-subtype').selectOption('1');await page.locator('#media-manual').click();await expect(page.locator('.award').last().getByPlaceholder('Award name',{exact:true})).toHaveValue('Album of the Year');await expect(page.locator('.award').last().getByPlaceholder('Work / Person',{exact:true})).toBeVisible();
   await expect(page.locator('#saved')).toContainText('Saved locally');await page.locator('#settings-open').click();await page.locator('#language-select').selectOption('ja');await page.locator('#language-apply').click();await expect(page.locator('html')).toHaveAttribute('lang','ja');await expect(page.locator('.hero-copy h2')).toHaveText('私の年間ベスト');await expect(page.locator('#name')).toHaveValue('我的私人标题');await expect(page.locator('.award').last().getByPlaceholder('賞の名前',{exact:true})).toHaveValue('年間ベストアルバム');
  });
 });
@@ -323,7 +327,7 @@ test('iOS install guide is dismissible, recoverable in settings, and hidden in s
 test('Keyboard viewport guard affects focused input only and resets after blur',async({page})=>{
  await ready(page);
  await page.setViewportSize({width:390,height:844});
- await page.locator('#name').focus();
+ await openManagement(page,'year');await page.locator('#name').focus();
  const result=await page.evaluate(()=>{
   const root=document.documentElement;
   const state=()=>({open:root.hasAttribute('data-keyboard-open'),height:root.style.getPropertyValue('--keyboard-height')});
@@ -396,10 +400,10 @@ test('Combined draft workflow: five categories, rank promotion, locale, appearan
   await openAdd(page);await page.locator('[data-media-category="'+category+'"]').click();await page.locator('#media-manual').click();const a=page.locator('.award').last();await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill(title);
  }
  const a=page.locator('.award').last();await a.getByLabel('榜单类型').selectOption('3');await showRank(a,2);await a.getByPlaceholder('第 2 名作品 / 人物',{exact:true}).fill('Second book');await a.locator('.rank-entry').first().locator('input[type=file]').setInputFiles({name:'cover.png',mimeType:'image/png',buffer:cover});await expect(a.locator('.rank-entry').first().locator('img.rank-thumb')).toHaveAttribute('src',/^data:image\/jpeg/);await showRank(a,2);await a.getByLabel('第 2 名上移').click();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Second book');await saved(page);
- await leaveAward(page);await page.locator('#name').fill('我的私人年鉴');await page.locator('#themes').getByRole('button',{name:'森林年鉴'}).click();await saved(page);
+ await leaveAward(page);await fillName(page,'我的私人年鉴');await chooseTheme(page,'森林年鉴');await saved(page);
  await page.locator('#settings-open').click();await page.locator('#appearance-select').selectOption('dark');await page.locator('#language-select').selectOption('en');await page.locator('#language-apply').click();await expect(page.locator('html')).toHaveAttribute('lang','en');await expect(page.locator('html')).toHaveAttribute('data-appearance','dark');await expect(page.locator('#name')).toHaveValue('我的私人年鉴');
  const before=await download(page,'#backup');const doc=JSON.parse(before.toString());expect(doc.awards.map(a=>a.category)).toEqual(['movie','series','game','music','book']);expect(doc.awards[4].title).toBe('Second book');expect(doc.awards[4].ranking[0].title).toBe('本');expect(doc.awards[4].cover).toMatch(/^data:image\/jpeg/);expect(doc.theme).toBe('editorial');
- await page.locator('#name').fill('Temporary');page.once('dialog',d=>d.accept());await page.locator('#importfile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:before});await expect(page.locator('#name')).toHaveValue('我的私人年鉴');await expect(page.locator('#saved')).toContainText('Saved locally');
+ await fillName(page,'Temporary');await openManagement(page,'data');page.once('dialog',d=>d.accept());await page.locator('#importfile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:before});await expect(page.locator('#name')).toHaveValue('我的私人年鉴');await closeManagement(page,'data');await expect(page.locator('#name')).toHaveValue('我的私人年鉴');await expect(page.locator('#saved')).toContainText('Saved locally');
  await page.reload();await expect(page.locator('#name')).toHaveValue('我的私人年鉴');await exportTab(page);await page.locator('#export-panel .export details').evaluate(e=>e.open=true);const zip=await download(page,'#zip');expect(zip.readUInt16LE(zip.length-12)).toBe(7);
 });
 test('In-flight summary uses a fixed draft even if the active draft changes',async({page})=>{
@@ -527,7 +531,7 @@ test('PWA install assets load without changing normal browser editing',async({pa
  expect(result.display).toBe('standalone');expect(result.start).toBe(new URL('/',page.url()).href);
  expect(result.viewport).toContain('viewport-fit=cover');
  for(const [w,h,size] of result.decoded){expect(w).toBe(size);expect(h).toBe(size)}
- await page.locator('#name').fill('PWA browser editing');await saved(page);await page.reload();
+ await fillName(page,'PWA browser editing');await saved(page);await page.reload();
  await expect(page.locator('#name')).toHaveValue('PWA browser editing');
 });
 
@@ -549,9 +553,9 @@ test.describe('Service Worker integration (network outage at server)',()=>{
   const root='http://127.0.0.1:'+server.address().port+'/';
   try{
    await page.goto(root,{waitUntil:'domcontentloaded'});
-   await expect(page.locator('#name')).toBeEditable();
+   await expect(page.locator('#year-open')).toBeVisible();
    await page.waitForFunction(()=>!!navigator.serviceWorker?.controller,{},{timeout:20000});
-   await page.locator('#name').fill('Offline QA');await saved(page);
+   await fillName(page,'Offline QA');await saved(page);
    available=false;
    await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('#name')).toHaveValue('Offline QA');
    expect(networkAttempts).toBeGreaterThan(0);
@@ -571,7 +575,7 @@ test.describe('Service Worker integration (network outage at server)',()=>{
    available=true;await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('#name')).toHaveValue('Offline QA');
    await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Offline work');
    // A new worker installs into a separate cache and waits; it must not reload an open editor.
-   await page.locator('#name').fill('Editing during update');
+   await openManagement(page,'year');await page.locator('#name').fill('Editing during update');
    await page.evaluate(()=>{window.qaOpenSession='unchanged'});
    worker=worker.replace("CACHE=PREFIX+'v2'","CACHE=PREFIX+'qa-next'");
    await page.evaluate(async()=>{const registration=await navigator.serviceWorker.getRegistration();await registration.update()});
@@ -581,9 +585,15 @@ test.describe('Service Worker integration (network outage at server)',()=>{
    await page.close();
    const next=await context.newPage();
    await next.goto(root,{waitUntil:'domcontentloaded'});await expect(next.locator('#name')).toHaveValue('Editing during update');
-   await next.waitForFunction(async()=>{const keys=await caches.keys();return keys.some(k=>k.endsWith(':qa-next'))&&!keys.some(k=>k.endsWith(':v2'))},{},{timeout:20000});
+   // Cache cleanup happens before clients.claim(); wait for an activated, controlling worker too.
+   await next.waitForFunction(async()=>{const keys=await caches.keys(),r=await navigator.serviceWorker.getRegistration();return keys.some(k=>k.endsWith(':qa-next'))&&!keys.some(k=>k.endsWith(':v2'))&&r?.active?.state==='activated'&&navigator.serviceWorker.controller?.state==='activated'&&!r.waiting&&!r.installing},{},{timeout:20000});
+   await expect(next.locator('.layout')).not.toHaveAttribute('inert','');
+   const diagnostics=()=>next.evaluate(async()=>({url:location.href,initialized,readStatus:$('#saved').textContent,name:state.name,input:$('#name').value,local:readLocal(LOCAL_CURRENT)?.data?.name,db:(await dbRead(DB_CURRENT).catch(()=>null))?.data?.name,controller:navigator.serviceWorker.controller?.state,recovery:$('#recoverymsg').textContent}));
+   const beforeOffline=await diagnostics();const errors=[];next.on('pageerror',e=>errors.push(e.message));
+   expect(beforeOffline.name).toBe('Editing during update');
    available=false;
-   await next.reload({waitUntil:'domcontentloaded'});await expect(next.locator('#name')).toHaveValue('Editing during update');
+   await next.reload({waitUntil:'domcontentloaded'});
+   try{await expect(next.locator('.layout')).not.toHaveAttribute('inert','');await expect(next.locator('#name')).toHaveValue('Editing during update')}catch(e){console.error('Worker transition diagnostic',JSON.stringify({before:beforeOffline,after:await diagnostics().catch(e=>({error:e.message})),errors}));throw e}
    await expect(next.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Offline work');
 
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve))}
@@ -640,7 +650,7 @@ test('Focused award editor keeps work first, advanced settings collapsed and swi
  await expect(first.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('First film');
  await expect(first.getByPlaceholder('英文标题（可选）',{exact:true})).toHaveValue('FILM');
  await first.getByRole('button',{name:'下一个奖项 ›',exact:true}).click();await expect(second.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Second film');
- await second.getByRole('button',{name:'完成编辑',exact:true}).click();await expect(page.locator('.award.editing')).toHaveCount(0);await expect(page.locator('#studio-settings')).toBeVisible();await saved(page);
+ await second.getByRole('button',{name:'完成编辑',exact:true}).click();await expect(page.locator('.award.editing')).toHaveCount(0);await expect(page.locator('#year-open')).toBeVisible();await expect(page.locator('#studio-settings')).toBeHidden();await saved(page);
  const data=JSON.parse((await download(page,'#backup')).toString());expect(data.awards.map(a=>a.title)).toEqual(['First film','Second film']);expect(data.awards[0].en).toBe('FILM');
 });
 
@@ -687,4 +697,15 @@ test('Category filters do not alter poster order; sorting always operates on all
  await openAdd(page);await expect(page.locator('[data-media-category="music"]')).toHaveAttribute('aria-pressed','true');await page.locator('#media-manual').click();
  const song=page.locator('.award.editing');await song.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Song D');await song.getByRole('button',{name:'完成编辑',exact:true}).click();await expect(page.locator('.award:visible .award-summary-title')).toHaveText(['Song D']);await saved(page);
  await page.reload();await expect(page.locator('.award:visible .award-summary-title')).toHaveText(['Film A','Film C','Game B','Song D']);
+});
+
+test('Workspace management is separate from award list; metadata, backup and close are preserved',async({page})=>{
+ await ready(page);await expect(page.locator('#studio-settings')).toBeHidden();await expect(page.locator('#studio-data')).toBeHidden();
+ await openManagement(page,'year');await page.locator('#name').fill('My collection');await page.locator('#year').fill('2027');await closeManagement(page,'year');await saved(page);
+ await expect(page.locator('#workspace-name')).toHaveText('My collection');await expect(page.locator('#workspace-year')).toHaveText('2027');
+ await addAward(page,'A work');await page.locator('.award.editing').getByRole('button',{name:'完成编辑',exact:true}).click();await saved(page);
+ await expect(page.locator('#studio-settings')).toBeHidden();await expect(page.locator('#studio-data')).toBeHidden();
+ const json=JSON.parse((await download(page,'#backup')).toString());expect(json.name).toBe('My collection');expect(json.year).toBe(2027);expect(json.awards[0].title).toBe('A work');
+ await expect(page.locator('#data-dialog')).toBeHidden();await expect(page.locator('.award-summary-title')).toHaveText('A work');
+ await page.reload();await expect(page.locator('#workspace-name')).toHaveText('My collection');await expect(page.locator('#year-dialog')).toBeHidden();await expect(page.locator('#data-dialog')).toBeHidden();
 });
