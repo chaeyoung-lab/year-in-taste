@@ -709,3 +709,23 @@ test('Workspace management is separate from award list; metadata, backup and clo
  await expect(page.locator('#data-dialog')).toBeHidden();await expect(page.locator('.award-summary-title')).toHaveText('A work');
  await page.reload();await expect(page.locator('#workspace-name')).toHaveText('My collection');await expect(page.locator('#year-dialog')).toBeHidden();await expect(page.locator('#data-dialog')).toBeHidden();
 });
+
+test('Wide desktop workspace separates list, editor and live poster without duplicating forms',async({page},info)=>{
+ test.skip(info.project.name!=='desktop-chromium','desktop wide layout only');
+ await page.setViewportSize({width:1600,height:1000});await ready(page);
+ await expect(page.locator('.desktop-editor-empty')).toBeVisible();
+ await addAward(page,'First work');await addAward(page,'Second work');
+ const first=page.locator('.award').first(),second=page.locator('.award').last();
+ await expect(first.locator('.awardbar')).toBeVisible();await expect(second.locator('.awardbody')).toBeVisible();await expect(first.locator('.awardbody')).toBeHidden();
+ const boxes=await Promise.all([first.locator('.awardbar').boundingBox(),second.locator('.awardbody').boundingBox(),page.locator('#preview').boundingBox()]);
+ expect(boxes.every(Boolean)).toBe(true);expect(boxes[0].x+boxes[0].width).toBeLessThan(boxes[1].x);expect(boxes[1].x+boxes[1].width).toBeLessThan(boxes[2].x);
+ await first.locator('.award-summary').click();const input=first.getByPlaceholder('获奖作品 / 人物',{exact:true});await input.fill('Edited first');await input.focus();
+ const original=await input.elementHandle();
+ await page.setViewportSize({width:1200,height:900});await expect(input).toBeVisible();expect(await original.evaluate(e=>e.isConnected&&document.activeElement===e)).toBe(true);
+ await page.setViewportSize({width:390,height:844});await expect(first.locator('.awardbody')).toBeVisible();await expect(second.locator('.awardbar')).toBeHidden();await expect(input).toHaveValue('Edited first');
+ await page.setViewportSize({width:1600,height:1000});await expect(second.locator('.awardbar')).toBeVisible();await expect(input).toHaveValue('Edited first');
+ await first.getByRole('button',{name:'完成编辑',exact:true}).click();await expect(page.locator('.desktop-editor-empty')).toBeVisible();
+ await page.locator('#award-sort').click();await second.getByRole('button',{name:'上移奖项'}).click();await page.locator('#award-sort').click();await expect(page.locator('.award-summary-title')).toHaveText(['Second work','Edited first']);
+ await saved(page);const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards.map(a=>a.title)).toEqual(['Second work','Edited first']);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
