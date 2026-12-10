@@ -17,11 +17,11 @@ async function addAward(page,title){await edit(page);await openAdd(page);await p
 async function download(page,id){const active=id==='#backup'&&await page.locator('#award-list-back').isVisible()?await page.locator('.award.editing').getAttribute('data-id'):null;if(active)await leaveAward(page);let d=page.waitForEvent('download');await page.locator(id).click();let file=await d;const bytes=await fs.readFile(await file.path());if(active)await page.locator('.award[data-id="'+active+'"]').locator('.award-summary').click();return bytes}
 test('draft persists after reload; award CRUD and reorder',async({page})=>{
  await ready(page);await page.locator('#name').fill('QA 年鉴');await addAward(page,'FIRST');await addAward(page,'SECOND');
- await page.locator('.award').last().getByRole('button',{name:'上移奖项'}).click();
+ await leaveAward(page);await page.locator('#award-sort').click();await page.locator('.award').last().getByRole('button',{name:'上移奖项'}).click();await page.locator('#award-sort').click();
  await saved(page);await page.reload();await expect(page.locator('#name')).toHaveValue('QA 年鉴');
  await expect(page.locator('.award')).toHaveCount(2);
  await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('SECOND');
- await page.locator('.award').first().locator('.award-summary').click();page.once('dialog',d=>d.accept());await page.locator('.award').first().getByRole('button',{name:'删除',exact:true}).click();await saved(page);
+ await page.locator('.award').first().locator('.award-summary').click();await page.locator('.award').first().locator('.award-more summary').click();page.once('dialog',d=>d.accept());await page.locator('.award').first().getByRole('button',{name:'删除',exact:true}).click();await saved(page);
  await expect(page.locator('.award')).toHaveCount(1);await expect(page.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('FIRST');
 });
 test('legacy LocalStorage draft migration',async({page})=>{
@@ -666,4 +666,25 @@ test('Late secondary-rank cover updates summary without interrupting another ran
  await showRank(a,3);const title=a.getByPlaceholder('第 3 名作品 / 人物',{exact:true});await title.fill('Third');await title.focus();
  await page.evaluate(jpeg=>window.qaRankCover(jpeg),jpeg);await expect(a.locator('[data-rank="2"] .rank-summary-cover')).toHaveAttribute('src',/^data:image\/jpeg/);await expect(a.locator('[data-rank="2"] .rank-fields')).toBeHidden();await expect(title).toBeFocused();await expect(title).toHaveValue('Third');await saved(page);
  await showRank(a,2);await expect(a.locator('[data-rank="2"] img.rank-thumb')).toHaveAttribute('src',/^data:image\/jpeg/);
+});
+
+test('Category filters do not alter poster order; sorting always operates on all awards',async({page})=>{
+ await ready(page);
+ for(const [category,title] of [['movie','Film A'],['game','Game B'],['movie','Film C']]){
+  await openAdd(page);await page.locator('[data-media-category="'+category+'"]').click();await page.locator('#media-manual').click();
+  const a=page.locator('.award').last();await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill(title);await a.getByRole('button',{name:'完成编辑',exact:true}).click();
+ }
+ await saved(page);const filter=page.locator('[data-award-filter="movie"]');await filter.click();
+ await expect(page.locator('.award:visible .award-summary-title')).toHaveText(['Film A','Film C']);
+ await expect(page.locator('[data-award-filter="movie"]')).toHaveAttribute('aria-pressed','true');
+ let data=JSON.parse((await download(page,'#backup')).toString());expect(data.awards.map(x=>x.title)).toEqual(['Film A','Game B','Film C']);
+ await page.locator('#award-sort').click();await expect(page.locator('.award:visible .award-summary-title')).toHaveText(['Film A','Game B','Film C']);
+ await expect(filter).toBeDisabled();await page.locator('.award').last().getByRole('button',{name:'上移奖项'}).click();await page.locator('#award-sort').click();
+ await expect(page.locator('.award:visible .award-summary-title')).toHaveText(['Film A','Film C']);
+ await page.locator('[data-award-filter="all"]').click();await expect(page.locator('.award:visible .award-summary-title')).toHaveText(['Film A','Film C','Game B']);await saved(page);
+ data=JSON.parse((await download(page,'#backup')).toString());expect(data.awards.map(x=>x.title)).toEqual(['Film A','Film C','Game B']);
+ await page.locator('[data-award-filter="music"]').click();await expect(page.locator('.award:visible')).toHaveCount(0);await expect(page.locator('#awards .empty')).toHaveText('此分类暂无奖项');
+ await openAdd(page);await expect(page.locator('[data-media-category="music"]')).toHaveAttribute('aria-pressed','true');await page.locator('#media-manual').click();
+ const song=page.locator('.award.editing');await song.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Song D');await song.getByRole('button',{name:'完成编辑',exact:true}).click();await expect(page.locator('.award:visible .award-summary-title')).toHaveText(['Song D']);await saved(page);
+ await page.reload();await expect(page.locator('.award:visible .award-summary-title')).toHaveText(['Film A','Film C','Game B','Song D']);
 });
