@@ -610,14 +610,14 @@ test('Compact awards and add-next workflow preserve edits, category and rank siz
 test('A delayed cover upload preserves a different active award and focused field',async({page})=>{
  await ready(page);await addAward(page,'First');await addAward(page,'Second');await saved(page);
  const first=page.locator('.award').first(),second=page.locator('.award').last();
- const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=20;c.height=30;c.getContext('2d').fillRect(0,0,20,30);return c.toDataURL('image/png')});
+ const jpeg=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=20;c.height=30;c.getContext('2d').fillRect(0,0,20,30);return c.toDataURL('image/jpeg')});
  await first.locator('.award-summary').click();
  await page.evaluate(()=>{resizeImage=()=>new Promise(resolve=>{window.qaFinishCover=resolve})});
- await first.getByLabel('上传封面',{exact:true}).setInputFiles({name:'cover.png',mimeType:'image/png',buffer:Buffer.from(png.split(',')[1],'base64')});
+ await first.getByLabel('上传封面',{exact:true}).setInputFiles({name:'cover.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg.split(',')[1],'base64')});
  await page.waitForFunction(()=>typeof window.qaFinishCover==='function');
  await second.locator('.award-summary').click();
  const title=second.getByPlaceholder('获奖作品 / 人物',{exact:true});await title.fill('Second edited');await title.focus();
- await page.evaluate(png=>window.qaFinishCover(png.replace('data:image/png','data:image/jpeg')),png);
+ await page.evaluate(jpeg=>window.qaFinishCover(jpeg),jpeg);
  await expect(first.locator('.award-summary-cover')).toHaveAttribute('src',/^data:image\/jpeg/);
  await expect(first.locator('.awardbody')).toBeHidden();await expect(second.locator('.awardbody')).toBeVisible();
  await expect(title).toBeFocused();await expect(title).toHaveValue('Second edited');await saved(page);
