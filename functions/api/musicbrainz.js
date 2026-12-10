@@ -3,7 +3,7 @@ import {createPopularityClient} from '../lib/listenbrainz.js';
 const popularity=createPopularityClient();
 // Public, read-only MusicBrainz + Cover Art Archive adapter.
 const ROOT='https://musicbrainz.org/ws/2/', CAA='https://coverartarchive.org/';
-const UA='YearInTaste/0.7.0 (https://github.com/chaeyoung-lab/year-in-taste)';
+const UA='YearInTaste/0.8.0 (https://github.com/chaeyoung-lab/year-in-taste)';
 const kinds={song:'recording',album:'release-group',artist:'artist'};
 const json=(x,status=200,extra={})=>new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':status===200?'public, max-age=300':'no-store','x-content-type-options':'nosniff',...extra}});
 const MIN_INTERVAL=1100,QUEUE_WAIT=4000,METADATA_TIMEOUT=10000;

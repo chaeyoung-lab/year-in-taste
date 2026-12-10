@@ -10,8 +10,17 @@ Personal annual rankings and poster editor. No account required. Drafts and imag
 
 - Production / 正式站：[Cloudflare Pages](https://year-in-taste.pages.dev/)
 - Static fallback / 纯静态备用站：[GitHub Pages](https://chaeyoung-lab.github.io/year-in-taste/)
-- This README documents development through v0.7.0 Beta; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
-  本文档记录至 v0.7.0 Beta；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
+- This README documents development through v0.8.0 Beta; verify the deployed version in the site footer. Release notes below describe historical behavior at each version, not necessarily current limitations.
+  本文档记录至 v0.8.0 Beta；实际部署版本以网站页脚为准。下方版本记录描述各版本发布时的行为，不代表当前仍存在全部历史限制。
+
+## v0.8.0 Beta — Editor workspace / 编辑工作台
+
+- Compact award list, category counts and filters, continuous creation, dedicated mobile editing, collapsible advanced settings and individual Top N rank editors.
+- Explicit all-awards reorder mode; separate yearbook settings and data management dialogs; responsive three-column workspace at widths of 1360px and above.
+- No schema migration, new providers, poster renderer changes or forced Service Worker refresh. Existing local drafts and JSON backups remain compatible.
+- PRs #36–#41 merged. [Final pre-release main regression](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48526024596) passed; 80 unit tests and 160 applicable browser tests, with two desktop-only cases skipped on mobile. On December 11, 2026, the user confirmed the updated experience was satisfactory and approved the Beta release. Individual physical-device PWA/offline/share checks remain unverified; a prior intermittent WebKit offline recovery failure did not recur after strengthening activation checks, but its root cause is not established.
+- 紧凑奖项列表、分类筛选、连续新增、独立手机编辑、高级设置收纳及 Top N 逐名次编辑；全量排序、年鉴与数据管理独立弹窗、宽屏三栏工作台。
+- 保留原数据结构、现有备份兼容性、海报渲染及 PWA 更新机制。自动化回归通过，用户于 2026-12-11 确认新版体验无问题并同意发布 Beta；未逐项确认真机安装、飞行模式和系统分享，保留后续验证。
 
 ## v0.7.0 Beta — Installable web app / 主屏幕应用
 
