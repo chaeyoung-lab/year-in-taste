@@ -141,8 +141,10 @@ Current direction: v0.8.0 Beta editor workflow redesign based on mobile feedback
 
 - [x] Step 1 — 紧凑奖项卡片（封面、奖项/作品名称、分类与 Top N）、单一展开编辑、固定移动端新增入口、分类/奖项/榜单规模底部弹窗、完成并新增下一个。PR #36 第一轮单元测试通过，浏览器 135/141 通过；6 项为刷新后未展开奖项即点击预览。已修正测试操作，并补迟到封面上传不抢占其他奖项编辑焦点的回归测试，[最终 CI 全通过](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48442762202)，已合并 `afbf097`。保持当前会话分类与奖项选择；榜单规模默认恢复为单项。重命名视频卡片范围。暂保留原有编辑字段与操作。
 - [x] Step 2a — 独立手机专注编辑页、作品与封面并列、默认折叠高级设置、返回列表/前后奖项、完成与连续新增；PR #37 最终 [CI 全通过](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48465236684)，已合并 `74b0673`（单元 80/80、浏览器 147/147）；main 回归及真机验收待确认。保留桌面列表与实时预览。
-- [ ] Step 2b — 排行榜逐名次紧凑编辑；PR #38 (`6bc968a`) 已提交，待 CI。含第一名在内的封面/作品/作者摘要、填写进度、同一时刻一个名次展开（初始第一名）、下一名和收起操作。保留排名调整、缩短确认、搜索、封面和备份；新增同奖项内迟到封面上传不打断另一名次编辑的测试。
-- [ ] Step 3 — 分类筛选、独立排序/更多菜单、年鉴设置与数据管理收纳、桌面多栏布局。保持原始全局奖项顺序、海报预览及导出结果。
+- [x] Step 2b — 排行榜逐名次紧凑编辑；PR #38 [CI 全通过](https://github.com/chaeyoung-lab/year-in-taste/actions/runs/48467426016)，已合并 `e1af18d`。含第一名在内的封面/作品/作者摘要、填写进度、同一时刻一个名次展开（初始第一名）、下一名和收起操作。保留排名调整、缩短确认、搜索、封面和备份；新增同奖项内迟到封面上传不打断另一名次编辑的测试。
+- [ ] Step 3a — 分类筛选与数量、空分类提示、当前分类新增、全量独立排序模式、删除收纳至更多菜单。PR #39 已提交待 CI；筛选不修改数据，排序同步到海报/导出；回归覆盖筛选与排序组合、备份和刷新。
+- [ ] Step 3b — 年鉴设置与数据管理收纳。
+- [ ] Step 3c — 桌面多栏布局。保持原始全局奖项顺序、海报预览及导出结果。
 - [ ] Step 4 — iPhone 真机连续新增与编辑、返回列表、切换分类、Top N、键盘、深色与中英日、备份迁移及原生分享；通过整体验收后再升级显示版本号。
 
 No schema migration; no new providers or poster rendering changes. Existing PWA acceptance remains required. Version stays v0.7.0 Beta until v0.8.0 scope is validated.
