@@ -8,10 +8,12 @@ async function ready(page){
 async function saved(page){await expect(page.locator('#saved')).toContainText('已保存在本机')}
 async function tab(page,name){let b=page.locator('[data-tab="'+name+'"]');if(await b.isVisible())await b.click()}
 async function edit(page){await tab(page,'edit')}
+async function leaveAward(page){const back=page.locator('#award-list-back');if(await back.isVisible())await back.click()}
+async function showAdvanced(a){const d=a.locator('.award-advanced');if(await d.getAttribute('open')===null)await d.locator('summary').click()}
 async function exportTab(page){await tab(page,'export')}
 async function openAdd(page){if(await page.locator('#create-dialog').isVisible())return;const mobile=page.locator('#mobile-add');await (await mobile.isVisible()?mobile:page.locator('#award-create-open')).click();await expect(page.locator('#create-dialog')).toBeVisible()}
 async function addAward(page,title){await edit(page);await openAdd(page);await page.locator('#add').click();await page.locator('.award').last().getByPlaceholder('获奖作品 / 人物',{exact:true}).fill(title)}
-async function download(page,id){let d=page.waitForEvent('download');await page.locator(id).click();let file=await d;return fs.readFile(await file.path())}
+async function download(page,id){const active=id==='#backup'&&await page.locator('#award-list-back').isVisible()?await page.locator('.award.editing').getAttribute('data-id'):null;if(active)await leaveAward(page);let d=page.waitForEvent('download');await page.locator(id).click();let file=await d;const bytes=await fs.readFile(await file.path());if(active)await page.locator('.award[data-id="'+active+'"]').locator('.award-summary').click();return bytes}
 test('draft persists after reload; award CRUD and reorder',async({page})=>{
  await ready(page);await page.locator('#name').fill('QA 年鉴');await addAward(page,'FIRST');await addAward(page,'SECOND');
  await page.locator('.award').last().getByRole('button',{name:'上移奖项'}).click();
@@ -44,7 +46,7 @@ test('image upload, manual layout and valid PNG export',async({page})=>{
  const image=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=300;c.height=500;const ctx=c.getContext('2d');ctx.fillStyle='#52795b';ctx.fillRect(0,0,c.width,c.height);return c.toDataURL('image/png').split(',')[1]});
  await page.locator('.award input[type=file]').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
  await expect(page.locator('.award .coverthumb')).toHaveAttribute('src',/^data:image\/jpeg/);
- await page.locator('.award').getByLabel('海报排版').selectOption('portrait');await saved(page);
+ await showAdvanced(page.locator('.award'));await page.locator('.award').getByLabel('海报排版').selectOption('portrait');await saved(page);
  await exportTab(page);await page.locator('#export-panel .export details').evaluate(e=>e.open=true);
  const b=await download(page,'#png');expect(b.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(b.readUInt32BE(16)).toBe(1080);expect(b.readUInt32BE(20)).toBe(1350);
  expect(errors).toEqual([]);
@@ -52,7 +54,7 @@ test('image upload, manual layout and valid PNG export',async({page})=>{
 test('JSON export and import round trip',async({page})=>{
  await ready(page);await page.locator('#name').fill('Backup QA');await addAward(page,'Saved Award');await saved(page);
  const b=await download(page,'#backup');const json=JSON.parse(b.toString());expect(json.schemaVersion).toBe(2);expect(json.awards[0].title).toBe('Saved Award');
- await page.locator('#name').fill('Temporary');await saved(page);
+ await leaveAward(page);await page.locator('#name').fill('Temporary');await saved(page);
  page.once('dialog',d=>d.accept());await page.locator('#importfile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:b});
  await expect(page.locator('#name')).toHaveValue('Backup QA');await saved(page);
 });
@@ -95,7 +97,7 @@ test('five default categories, manual entry and custom labels',async({page})=>{
  await ready(page);await expect(page.locator('[data-media-category]')).toHaveCount(6);
  await openAdd(page);await page.locator('[data-media-category="series"]').click();await openAdd(page);await page.locator('#media-subtype').selectOption('1');await page.locator('#media-manual').click();
  const a=page.locator('.award').last();await expect(a.getByLabel('作品分类')).toHaveValue('series');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度季度');
- await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Custom season');await a.getByPlaceholder('奖项名称',{exact:true}).fill('我的自由奖项');await saved(page);
+ await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Custom season');await showAdvanced(a);await a.getByPlaceholder('奖项名称',{exact:true}).fill('我的自由奖项');await saved(page);
  await page.reload();await expect(a.getByLabel('作品分类')).toHaveValue('series');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('我的自由奖项');
 });
 test('search-first layout without batch controls and manual-only categories',async({page})=>{
@@ -158,7 +160,7 @@ test('IGDB game search and editable offline fallback',async({page})=>{
  });
 
  test('editorial welcome and new themes preserve local draft and exported dimensions',async({page})=>{
- await ready(page);await expect(page.locator('.editorial-hero')).toBeVisible();await page.locator('#hero-start').click();await expect(page.locator('#name')).toBeFocused();await page.locator('#name').fill('Editorial QA');await addAward(page,'A favorite');await page.locator('#themes').getByRole('button',{name:'森林年鉴'}).click();await saved(page);let j=JSON.parse((await download(page,'#backup')).toString());expect(j.theme).toBe('editorial');expect(j.name).toBe('Editorial QA');expect(j.awards.length).toBe(1);await page.reload();await expect(page.locator('#name')).toHaveValue('Editorial QA');await expect(page.locator('#themes').getByRole('button',{name:'森林年鉴'})).toHaveAttribute('aria-pressed','true');await exportTab(page);await expect(page.locator('#preview')).toHaveAttribute('width','1080');await expect(page.locator('#preview')).toHaveAttribute('height','1350');
+ await ready(page);await expect(page.locator('.editorial-hero')).toBeVisible();await page.locator('#hero-start').click();await expect(page.locator('#name')).toBeFocused();await page.locator('#name').fill('Editorial QA');await addAward(page,'A favorite');await leaveAward(page);await page.locator('#themes').getByRole('button',{name:'森林年鉴'}).click();await saved(page);let j=JSON.parse((await download(page,'#backup')).toString());expect(j.theme).toBe('editorial');expect(j.name).toBe('Editorial QA');expect(j.awards.length).toBe(1);await page.reload();await expect(page.locator('#name')).toHaveValue('Editorial QA');await expect(page.locator('#themes').getByRole('button',{name:'森林年鉴'})).toHaveAttribute('aria-pressed','true');await exportTab(page);await expect(page.locator('#preview')).toHaveAttribute('width','1080');await expect(page.locator('#preview')).toHaveAttribute('height','1350');
  });
  test('hero sample cannot overwrite a draft without confirmation',async({page})=>{
  await ready(page);await page.locator('#name').fill('Keep my draft');await saved(page);page.once('dialog',d=>d.dismiss());await page.locator('#hero-demo').click();await expect(page.locator('#name')).toHaveValue('Keep my draft');
@@ -180,14 +182,14 @@ test('rank search selects cover for non-first place in all five media categories
  await ready(page);const img=Buffer.from(await page.evaluate(()=>{let c=document.createElement('canvas');c.width=60;c.height=90;c.getContext('2d').fillRect(0,0,60,90);return c.toDataURL('image/png').split(',')[1]}),'base64');
  for(const provider of ['tmdb','igdb','musicbrainz','openlibrary'])await page.route('**/api/'+provider+'?*',route=>{const u=new URL(route.request().url()),op=u.searchParams.get('op'),item={id:42,title:'Second place',originalTitle:'Second place',creator:'Creator',year:2026,poster:'test'};return op==='image'?route.fulfill({contentType:'image/png',body:img}):route.fulfill({json:op==='detail'?{item,posters:['test']}:{items:[item]}})});
  await openAdd(page);await page.locator('#addrank').click();const a=page.locator('.award').last();await a.getByLabel('榜单类型').selectOption('3');
- for(const category of ['movie','series','game','music','book']){await a.getByLabel('作品分类').selectOption(category);await a.locator('.rank-entry').first().locator('.rank-search').click();await page.locator('#searchquery').fill('Second place');await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await expect(page.locator('#searchposters button')).toHaveCount(2);await page.locator('#searchapply').click();await expect(a.locator('.rank-entry').first().locator('img.rank-thumb')).toHaveAttribute('src',/^data:image\/jpeg/);await saved(page)}
+ for(const category of ['movie','series','game','music','book']){await showAdvanced(a);await a.getByLabel('作品分类').selectOption(category);await a.locator('.rank-entry').first().locator('.rank-search').click();await page.locator('#searchquery').fill('Second place');await page.locator('#searchsubmit').click();await page.locator('.search-result').first().click();await expect(page.locator('#searchposters button')).toHaveCount(2);await page.locator('#searchapply').click();await expect(a.locator('.rank-entry').first().locator('img.rank-thumb')).toHaveAttribute('src',/^data:image\/jpeg/);await saved(page)}
  let j=JSON.parse((await download(page,'#backup')).toString());expect(j.awards[0].ranking[0].media.source).toBe('openlibrary');expect(j.awards[0].cover).toBe('');expect(j.awards[0].ranking[0].cover).toMatch(/^data:image\/jpeg/);
 });
 
 test('storage manager cleans video and history without deleting current draft, then full reset',async({page})=>{
  await ready(page);await page.locator('#name').fill('Old');await saved(page);await page.locator('#name').fill('Keep current');await addAward(page,'Keep award');await saved(page);
  await page.evaluate(()=>new Promise((resolve,reject)=>{let r=indexedDB.open('year-in-taste-mobile',1);r.onsuccess=()=>{let db=r.result,tx=db.transaction('drafts','readwrite');tx.objectStore('drafts').put({blob:{size:2048},createdAt:Date.now()},'v2-last-video');tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error)}));
- await page.locator('#storage-panel summary').click();await expect(page.locator('#storage-video')).toHaveText('2 KB');
+ await leaveAward(page);await page.locator('#storage-panel summary').click();await expect(page.locator('#storage-video')).toHaveText('2 KB');
  await page.locator('#storage-clear-video').click();await expect(page.locator('#storage-video')).toHaveText('0 KB');await expect(page.locator('#name')).toHaveValue('Keep current');
  page.once('dialog',d=>d.accept());await page.locator('#storage-clear-history').click();await expect(page.locator('#restoreprevious')).toBeDisabled();await expect(page.locator('#storage-history')).toHaveText('0 KB');await expect(page.locator('#name')).toHaveValue('Keep current');
  page.once('dialog',d=>d.dismiss());await page.locator('#storage-clear-all').click();await expect(page.locator('#name')).toHaveValue('Keep current');
@@ -255,13 +257,13 @@ test('Non-music failed result cover uses shared placeholder',async({page})=>{
 
 test('Language round trip preserves content and view while localizing system presets',async({page})=>{
  await ready(page);await openAdd(page);await page.locator('[data-media-category="music"]').click();await openAdd(page);await page.locator('#media-subtype').selectOption('1');await page.locator('#media-manual').click();let a=page.locator('.award').first();await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Diamond Life');await a.getByLabel('榜单类型').selectOption('3');await a.getByPlaceholder('第 3 名作品 / 人物',{exact:true}).fill('Promise');await saved(page);
- await openAdd(page);await page.locator('[data-media-category="game"]').click();await page.locator('#media-manual').click();let custom=page.locator('.award').last();await custom.getByPlaceholder('奖项名称',{exact:true}).fill('我的私有名称');await custom.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Game');await saved(page);
+ await openAdd(page);await page.locator('[data-media-category="game"]').click();await page.locator('#media-manual').click();let custom=page.locator('.award').last();await showAdvanced(custom);await custom.getByPlaceholder('奖项名称',{exact:true}).fill('我的私有名称');await custom.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Game');await saved(page);
  const before=await page.locator('#page').inputValue();await page.locator('#settings-open').click();await page.locator('#language-select').selectOption('en');await page.locator('#language-apply').click();await expect(page.locator('html')).toHaveAttribute('lang','en');await expect(page.locator('#name')).toHaveValue('My Year in Review');await expect(page.locator('#page')).toHaveValue(before);await expect(a.getByPlaceholder('Award name',{exact:true})).toHaveValue('Album of the Year');await expect(a.getByPlaceholder('Work / Person',{exact:true})).toHaveValue('Diamond Life');await expect(custom.getByPlaceholder('Award name',{exact:true})).toHaveValue('我的私有名称');
  await page.locator('#settings-open').click();await page.locator('#language-select').selectOption('ja');await page.locator('#language-apply').click();await expect(page.locator('html')).toHaveAttribute('lang','ja');await expect(page.locator('#name')).toHaveValue('私の年間ベスト');await expect(a.getByPlaceholder('賞の名前',{exact:true})).toHaveValue('年間ベストアルバム');await expect(custom.getByPlaceholder('賞の名前',{exact:true})).toHaveValue('我的私有名称');
  const json=JSON.parse((await download(page,'#backup')).toString());expect(json.awards[0]).toMatchObject({awardType:'album',labelMode:'preset',title:'Diamond Life'});expect(json.awards[0].ranking.map(x=>x.title)).toEqual(['','Promise']);expect(json.awards[1]).toMatchObject({labelMode:'custom',label:'我的私有名称',title:'Game'});
 });
 test('Category and subtype update preset labels without overwriting customized titles; person awards use manual entry',async({page})=>{
- await ready(page);await openAdd(page);await page.locator('#addrank').click();const a=page.locator('.award').first();await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Kept work');await a.getByLabel('作品分类').selectOption('series');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度剧集');await a.getByLabel('奖项类型').selectOption('season');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度季度');await a.getByPlaceholder('奖项名称',{exact:true}).fill('自定义名称');await a.getByLabel('作品分类').selectOption('movie');await a.getByLabel('奖项类型').selectOption('actor');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('自定义名称');await expect(a.locator('.award-search')).toHaveCount(0);await expect(a.locator('.rank-search')).toHaveCount(0);await a.getByRole('button',{name:'恢复默认名称'}).click();await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度演员');await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Kept work');await openAdd(page);await page.locator('[data-media-category="movie"]').click();await openAdd(page);await page.locator('#media-subtype').selectOption('1');await expect(page.locator('#media-search')).toBeHidden();await page.locator('#media-manual').click();await expect(page.locator('.award').last().getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度导演');
+ await ready(page);await openAdd(page);await page.locator('#addrank').click();const a=page.locator('.award').first();await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Kept work');await showAdvanced(a);await a.getByLabel('作品分类').selectOption('series');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度剧集');await a.getByLabel('奖项类型').selectOption('season');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度季度');await a.getByPlaceholder('奖项名称',{exact:true}).fill('自定义名称');await a.getByLabel('作品分类').selectOption('movie');await a.getByLabel('奖项类型').selectOption('actor');await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('自定义名称');await expect(a.locator('.award-search')).toHaveCount(0);await expect(a.locator('.rank-search')).toHaveCount(0);await a.getByRole('button',{name:'恢复默认名称'}).click();await expect(a.getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度演员');await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Kept work');await openAdd(page);await page.locator('[data-media-category="movie"]').click();await openAdd(page);await page.locator('#media-subtype').selectOption('1');await expect(page.locator('#media-search')).toBeHidden();await page.locator('#media-manual').click();await expect(page.locator('.award').last().getByPlaceholder('奖项名称',{exact:true})).toHaveValue('年度导演');
 });
 
 test('Adaptive posters render all six themes, sparse and full rankings, summary covers and long mixed-language text',async({page},testInfo)=>{
@@ -393,7 +395,7 @@ test('Combined draft workflow: five categories, rank promotion, locale, appearan
   await openAdd(page);await page.locator('[data-media-category="'+category+'"]').click();await page.locator('#media-manual').click();const a=page.locator('.award').last();await a.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill(title);
  }
  const a=page.locator('.award').last();await a.getByLabel('榜单类型').selectOption('3');await a.getByPlaceholder('第 2 名作品 / 人物',{exact:true}).fill('Second book');await a.locator('.rank-entry').first().locator('input[type=file]').setInputFiles({name:'cover.png',mimeType:'image/png',buffer:cover});await expect(a.locator('.rank-entry').first().locator('img.rank-thumb')).toHaveAttribute('src',/^data:image\/jpeg/);await a.getByLabel('第 2 名上移').click();await expect(a.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Second book');await saved(page);
- await page.locator('#name').fill('我的私人年鉴');await page.locator('#themes').getByRole('button',{name:'森林年鉴'}).click();await saved(page);
+ await leaveAward(page);await page.locator('#name').fill('我的私人年鉴');await page.locator('#themes').getByRole('button',{name:'森林年鉴'}).click();await saved(page);
  await page.locator('#settings-open').click();await page.locator('#appearance-select').selectOption('dark');await page.locator('#language-select').selectOption('en');await page.locator('#language-apply').click();await expect(page.locator('html')).toHaveAttribute('lang','en');await expect(page.locator('html')).toHaveAttribute('data-appearance','dark');await expect(page.locator('#name')).toHaveValue('我的私人年鉴');
  const before=await download(page,'#backup');const doc=JSON.parse(before.toString());expect(doc.awards.map(a=>a.category)).toEqual(['movie','series','game','music','book']);expect(doc.awards[4].title).toBe('Second book');expect(doc.awards[4].ranking[0].title).toBe('本');expect(doc.awards[4].cover).toMatch(/^data:image\/jpeg/);expect(doc.theme).toBe('editorial');
  await page.locator('#name').fill('Temporary');page.once('dialog',d=>d.accept());await page.locator('#importfile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:before});await expect(page.locator('#name')).toHaveValue('我的私人年鉴');await expect(page.locator('#saved')).toContainText('Saved locally');
@@ -611,14 +613,32 @@ test('A delayed cover upload preserves a different active award and focused fiel
  await ready(page);await addAward(page,'First');await addAward(page,'Second');await saved(page);
  const first=page.locator('.award').first(),second=page.locator('.award').last();
  const jpeg=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=20;c.height=30;c.getContext('2d').fillRect(0,0,20,30);return c.toDataURL('image/jpeg')});
- await first.locator('.award-summary').click();
+ await leaveAward(page);await first.locator('.award-summary').click();
  await page.evaluate(()=>{resizeImage=()=>new Promise(resolve=>{window.qaFinishCover=resolve})});
  await first.getByLabel('上传封面',{exact:true}).setInputFiles({name:'cover.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg.split(',')[1],'base64')});
  await page.waitForFunction(()=>typeof window.qaFinishCover==='function');
- await second.locator('.award-summary').click();
+ await first.getByRole('button',{name:'下一个奖项 ›',exact:true}).click();
  const title=second.getByPlaceholder('获奖作品 / 人物',{exact:true});await title.fill('Second edited');await title.focus();
  await page.evaluate(jpeg=>window.qaFinishCover(jpeg),jpeg);
  await expect(first.locator('.award-summary-cover')).toHaveAttribute('src',/^data:image\/jpeg/);
  await expect(first.locator('.awardbody')).toBeHidden();await expect(second.locator('.awardbody')).toBeVisible();
  await expect(title).toBeFocused();await expect(title).toHaveValue('Second edited');await saved(page);
+});
+
+test('Focused award editor keeps work first, advanced settings collapsed and switches awards without losing draft',async({page})=>{
+ await ready(page);await openAdd(page);await page.locator('[data-media-category="movie"]').click();await page.locator('#media-manual').click();
+ const first=page.locator('.award').first();
+ await expect(first.locator('.award-advanced')).not.toHaveAttribute('open','');
+ await expect(first.getByLabel('作品分类')).toBeHidden();
+ await first.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('First film');
+ await showAdvanced(first);await first.getByPlaceholder('英文标题（可选）',{exact:true}).fill('FILM');
+ await first.getByRole('button',{name:'完成并添加下一个',exact:true}).click();await page.locator('#media-manual').click();
+ const second=page.locator('.award').last();await second.getByPlaceholder('获奖作品 / 人物',{exact:true}).fill('Second film');
+ if(await page.locator('#award-list-back').isVisible()){await expect(page.locator('#studio-settings')).toBeHidden();await expect(first).toBeHidden()}
+ await second.getByRole('button',{name:'‹ 上一个奖项',exact:true}).click();
+ await expect(first.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('First film');
+ await expect(first.getByPlaceholder('英文标题（可选）',{exact:true})).toHaveValue('FILM');
+ await first.getByRole('button',{name:'下一个奖项 ›',exact:true}).click();await expect(second.getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Second film');
+ await second.getByRole('button',{name:'完成编辑',exact:true}).click();await expect(page.locator('.award.editing')).toHaveCount(0);await expect(page.locator('#studio-settings')).toBeVisible();await saved(page);
+ const data=JSON.parse((await download(page,'#backup')).toString());expect(data.awards.map(a=>a.title)).toEqual(['First film','Second film']);expect(data.awards[0].en).toBe('FILM');
 });
