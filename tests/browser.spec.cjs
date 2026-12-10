@@ -585,9 +585,15 @@ test.describe('Service Worker integration (network outage at server)',()=>{
    await page.close();
    const next=await context.newPage();
    await next.goto(root,{waitUntil:'domcontentloaded'});await expect(next.locator('#name')).toHaveValue('Editing during update');
-   await next.waitForFunction(async()=>{const keys=await caches.keys();return keys.some(k=>k.endsWith(':qa-next'))&&!keys.some(k=>k.endsWith(':v2'))},{},{timeout:20000});
+   // Cache cleanup happens before clients.claim(); wait for an activated, controlling worker too.
+   await next.waitForFunction(async()=>{const keys=await caches.keys(),r=await navigator.serviceWorker.getRegistration();return keys.some(k=>k.endsWith(':qa-next'))&&!keys.some(k=>k.endsWith(':v2'))&&r?.active?.state==='activated'&&navigator.serviceWorker.controller?.state==='activated'&&!r.waiting&&!r.installing},{},{timeout:20000});
+   await expect(next.locator('.layout')).not.toHaveAttribute('inert','');
+   const diagnostics=()=>next.evaluate(async()=>({url:location.href,initialized,readStatus:$('#saved').textContent,name:state.name,input:$('#name').value,local:readLocal(LOCAL_CURRENT)?.data?.name,db:(await dbRead(DB_CURRENT).catch(()=>null))?.data?.name,controller:navigator.serviceWorker.controller?.state,recovery:$('#recoverymsg').textContent}));
+   const beforeOffline=await diagnostics();const errors=[];next.on('pageerror',e=>errors.push(e.message));
+   expect(beforeOffline.name).toBe('Editing during update');
    available=false;
-   await next.reload({waitUntil:'domcontentloaded'});await expect(next.locator('#name')).toHaveValue('Editing during update');
+   await next.reload({waitUntil:'domcontentloaded'});
+   try{await expect(next.locator('.layout')).not.toHaveAttribute('inert','');await expect(next.locator('#name')).toHaveValue('Editing during update')}catch(e){console.error('Worker transition diagnostic',JSON.stringify({before:beforeOffline,after:await diagnostics().catch(e=>({error:e.message})),errors}));throw e}
    await expect(next.locator('.award').first().getByPlaceholder('获奖作品 / 人物',{exact:true})).toHaveValue('Offline work');
 
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve))}
